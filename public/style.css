@@ -352,6 +352,47 @@ input, select { font-family: inherit; }
   color: var(--faint);
 }
 .quicklinks { display: flex; flex-wrap: wrap; gap: 12px; width: 100%; }
+.shortcut-heading { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.shortcut-heading .ql-label { margin: 42px 0 14px; }
+.shortcut-edit-btn, .shortcut-editor button {
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  padding: 7px 11px;
+  color: var(--text);
+  background: var(--glass);
+  font: 600 12px/1.2 var(--font-body);
+}
+.shortcut-edit-btn { margin: 24px 0 14px; }
+.shortcut-edit-btn:hover, .shortcut-editor button:hover:not(:disabled) { background: var(--glass-strong); }
+.shortcut-editor {
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 14px;
+  border: 1px solid var(--stroke-soft);
+  border-radius: 14px;
+  background: var(--glass);
+}
+.shortcut-editor[hidden] { display: none; }
+.shortcut-editor-list { display: flex; flex-direction: column; gap: 8px; }
+.shortcut-editor-row { display: flex; align-items: center; gap: 8px; }
+.shortcut-editor-row input, .shortcut-add-form input {
+  min-width: 0;
+  flex: 1;
+  padding: 9px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  color: var(--text);
+  background: rgba(0, 0, 0, .18);
+  font: 13px var(--font-body);
+}
+.shortcut-row-actions { display: flex; gap: 4px; }
+.shortcut-row-actions button { padding: 7px 9px; }
+.shortcut-editor button:disabled { opacity: .4; cursor: default; }
+.shortcut-add-form { display: flex; gap: 8px; margin-top: 12px; }
+.shortcut-add-form button, #shortcuts-save { color: #07150f; background: var(--grad); border-color: transparent; }
+.shortcut-editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.shortcut-editor-actions span { margin-right: auto; color: var(--muted); font-size: 12px; }
+.shortcut-editor-empty, .shortcuts-empty { margin: 0; color: var(--muted); font-size: 13px; }
 .ql {
   display: flex;
   align-items: center;
@@ -448,7 +489,10 @@ input, select { font-family: inherit; }
   border: 1px solid var(--stroke-soft);
   border-radius: 16px;
   padding: 20px 22px;
+  transition: background-color .2s, border-color .2s;
 }
+.set-card.toggle-on { background: rgba(31, 209, 163, .09); border-color: rgba(31, 209, 163, .38); }
+.set-card.toggle-off { background: rgba(255, 90, 90, .08); border-color: rgba(255, 90, 90, .32); }
 .field { display: flex; flex-direction: column; gap: 9px; }
 .field-label { font-size: 14.5px; font-weight: 600; }
 .field-hint { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
@@ -550,6 +594,16 @@ kbd {
 
 /* ---------------- Proxy view ---------------- */
 .proxy { display: flex; flex-direction: column; background: rgba(7, 15, 12, 0.6); }
+.proxy:fullscreen, .proxy:-webkit-full-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  border-radius: 0;
+  background: var(--bg-deep);
+}
 .topbar {
   display: flex;
   align-items: center;
@@ -643,6 +697,7 @@ kbd {
 /* ---- Bookmark star + bookmark tiles ---- */
 #tb-bookmark.active { color: var(--teal); }
 #tb-bookmark.active svg { fill: var(--teal); stroke: var(--teal); }
+#tb-fullscreen[aria-pressed="true"] { color: var(--teal); background: var(--glass-strong); }
 .ql .bm-x {
   margin-left: 2px; width: 18px; height: 18px;
   display: grid; place-items: center;
@@ -703,6 +758,20 @@ kbd {
   .view-head h2 { font-size: 34px; }
   .omni-go span { display: none; }
   .omni-go { padding: 13px; }
+  .shortcut-editor-row { flex-wrap: wrap; }
+  .shortcut-row-actions { margin-left: auto; }
+  .shortcut-add-form { flex-wrap: wrap; }
+  .shortcut-add-form input { flex-basis: 40%; }
+  .shortcut-editor-actions { flex-wrap: wrap; }
+  .shortcut-editor-actions span { flex-basis: 100%; }
+  .topbar { gap: 3px; padding: 8px; }
+  .tb-btn { width: 34px; height: 34px; flex: 0 0 34px; }
+  .tb-omni { min-width: 0; gap: 6px; padding: 0 8px; }
+  .tb-omni input { min-width: 0; font-size: 12px; }
+  #tb-overlay, #tb-newtab { display: none; }
+}
+@media (max-width: 380px) {
+  #tb-forward, #tb-bookmark { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .blob, .orb, .wordmark, .load-orb { animation: none !important; }

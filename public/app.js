@@ -47,6 +47,43 @@
     { name: "SoundCloud", url: "https://soundcloud.com", color: "#ff5500", label: "Sc" },
   ];
   const QUICK = ["YouTube", "Discord", "Reddit", "TikTok", "Spotify", "GitHub"];
+  const SHORTCUT_LIMIT = 12;
+  const DEFAULT_SHORTCUTS = QUICK.map((name) => {
+    const site = SITES.find((s) => s.name === name);
+    return normalizeShortcut(site.name, site.url);
+  });
+  function normalizeShortcut(name, address) {
+    name = String(name || "").trim().slice(0, 32);
+    address = String(address || "").trim();
+    if (!name || !address) return null;
+    if (!/^https?:\/\//i.test(address)) address = "https://" + address;
+    try {
+      const url = new URL(address);
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+      return { name, url: url.href };
+    } catch {
+      return null;
+    }
+  }
+  function readShortcuts() {
+    try {
+      const saved = JSON.parse(store.get("shortcuts", "null"));
+      if (!Array.isArray(saved)) return DEFAULT_SHORTCUTS.map((s) => ({ ...s }));
+      const valid = [];
+      const seen = new Set();
+      for (const item of saved) {
+        const shortcut = normalizeShortcut(item?.name, item?.url);
+        if (!shortcut || seen.has(shortcut.url)) continue;
+        valid.push(shortcut);
+        seen.add(shortcut.url);
+        if (valid.length >= SHORTCUT_LIMIT) break;
+      }
+      return valid;
+    } catch {
+      return DEFAULT_SHORTCUTS.map((s) => ({ ...s }));
+    }
+  }
+  let shortcuts = readShortcuts();
 
   // ---- Navigation between views ----
   function show(view) {
@@ -63,11 +100,24 @@
   const tile = (s, cls) => {
     const el = document.createElement("button");
     el.className = cls;
-    el.style.setProperty("--glow", s.color);
-    el.innerHTML =
-      cls === "ql"
-        ? `<span class="ico" style="background:${s.color}">${s.label}</span>${s.name}`
-        : `<span class="tile" style="background:${s.color}">${s.label}</span><span class="card-name">${s.name}</span>`;
+    const site = SITES.find((candidate) => {
+      try { return new URL(candidate.url).href === s.url; } catch { return false; }
+    });
+    const color = s.color || (site && site.color) || "#1fd1a3";
+    const label = s.label || (site && site.label) || Array.from(s.name).slice(0, 2).join("").toUpperCase();
+    el.style.setProperty("--glow", color);
+    const icon = document.createElement("span");
+    icon.className = cls === "ql" ? "ico" : "tile";
+    icon.style.background = color;
+    icon.textContent = label;
+    if (cls === "ql") {
+      el.append(icon, document.createTextNode(s.name));
+    } else {
+      const name = document.createElement("span");
+      name.className = "card-name";
+      name.textContent = s.name;
+      el.append(icon, name);
+    }
     el.addEventListener("click", () => launch(s.url));
     // Warm the engine the moment the pointer lands on a tile, so the click
     // that follows navigates a hot runtime instead of cold-booting it.
@@ -77,7 +127,125 @@
     return el;
   };
   const qlWrap = $("#quicklinks");
-  QUICK.forEach((n) => qlWrap.appendChild(tile(SITES.find((s) => s.name === n), "ql")));
+  const shortcutsEmpty = $("#shortcuts-empty");
+  function renderShortcuts() {
+    qlWrap.replaceChildren();
+    for (const shortcut of shortcuts) qlWrap.appendChild(tile(shortcut, "ql"));
+    shortcutsEmpty.hidden = shortcuts.length > 0;
+  }
+  renderShortcuts();
+
+  const shortcutEditor = $("#shortcuts-editor");
+  const shortcutEditorList = $("#shortcut-editor-list");
+  const shortcutEditButton = $("#shortcuts-edit");
+  let draftShortcuts = [];
+  function renderShortcutEditor() {
+    shortcutEditorList.replaceChildren();
+    if (!draftShortcuts.length) {
+      const empty = document.createElement("p");
+      empty.className = "shortcut-editor-empty";
+      empty.textContent = "No shortcuts yet. Add one below.";
+      shortcutEditorList.appendChild(empty);
+      return;
+    }
+    draftShortcuts.forEach((shortcut, index) => {
+      const row = document.createElement("div");
+      row.className = "shortcut-editor-row";
+      const name = document.createElement("input");
+      name.type = "text";
+      name.maxLength = 32;
+      name.value = shortcut.name;
+      name.setAttribute("aria-label", "Shortcut name");
+      name.addEventListener("input", () => { draftShortcuts[index].name = name.value; });
+      const url = document.createElement("input");
+      url.type = "text";
+      url.maxLength = 2048;
+      url.value = shortcut.url;
+      url.setAttribute("aria-label", "Shortcut URL");
+      url.inputMode = "url";
+      url.addEventListener("input", () => { draftShortcuts[index].url = url.value; });
+      const actions = document.createElement("div");
+      actions.className = "shortcut-row-actions";
+      const move = (offset, label) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.setAttribute("aria-label", `${label === "↑" ? "Move up" : "Move down"} ${shortcut.name}`);
+        button.disabled = index + offset < 0 || index + offset >= draftShortcuts.length;
+        button.addEventListener("click", () => {
+          const [item] = draftShortcuts.splice(index, 1);
+          draftShortcuts.splice(index + offset, 0, item);
+          renderShortcutEditor();
+        });
+        return button;
+      };
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.title = "Remove shortcut";
+      remove.setAttribute("aria-label", `Remove ${shortcut.name}`);
+      remove.addEventListener("click", () => {
+        draftShortcuts.splice(index, 1);
+        renderShortcutEditor();
+      });
+      actions.append(move(-1, "↑"), move(1, "↓"), remove);
+      row.append(name, url, actions);
+      shortcutEditorList.appendChild(row);
+    });
+  }
+  shortcutEditButton.addEventListener("click", () => {
+    draftShortcuts = shortcuts.map((s) => ({ ...s }));
+    renderShortcutEditor();
+    shortcutEditor.hidden = false;
+    shortcutEditButton.setAttribute("aria-expanded", "true");
+  });
+  $("#shortcuts-cancel").addEventListener("click", () => {
+    shortcutEditor.hidden = true;
+    shortcutEditButton.setAttribute("aria-expanded", "false");
+  });
+  $("#shortcut-add-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (draftShortcuts.length >= SHORTCUT_LIMIT) {
+      toast(`You can add up to ${SHORTCUT_LIMIT} shortcuts`);
+      return;
+    }
+    const shortcut = normalizeShortcut($("#shortcut-name").value, $("#shortcut-url").value);
+    if (!shortcut) {
+      toast("Enter a name and a valid HTTP(S) website URL");
+      return;
+    }
+    if (draftShortcuts.some((item) => item.url === shortcut.url)) {
+      toast("That shortcut is already in your list");
+      return;
+    }
+    draftShortcuts.push(shortcut);
+    renderShortcutEditor();
+    $("#shortcut-add-form").reset();
+    $("#shortcut-name").focus();
+  });
+  $("#shortcuts-save").addEventListener("click", () => {
+    const next = [];
+    const seen = new Set();
+    for (const item of draftShortcuts) {
+      const shortcut = normalizeShortcut(item.name, item.url);
+      if (!shortcut) {
+        toast("Each shortcut needs a name and a valid HTTP(S) URL");
+        return;
+      }
+      if (seen.has(shortcut.url)) {
+        toast("Remove duplicate shortcut URLs before saving");
+        return;
+      }
+      next.push(shortcut);
+      seen.add(shortcut.url);
+    }
+    shortcuts = next;
+    store.set("shortcuts", JSON.stringify(shortcuts));
+    renderShortcuts();
+    shortcutEditor.hidden = true;
+    shortcutEditButton.setAttribute("aria-expanded", "false");
+    toast("Shortcuts saved");
+  });
   const grid = $("#apps-grid");
   SITES.forEach((s) => grid.appendChild(tile(s, "card")));
 
@@ -577,6 +745,37 @@
     const n = Halcyon.removeOverlay();
     toast(n > 0 ? `Removed ${n} overlay${n > 1 ? "s" : ""}` : "Scroll unlocked — no overlay found");
   });
+  const proxyView = $(".view.proxy");
+  const fullscreenButton = $("#tb-fullscreen");
+  function syncProxyFullscreen() {
+    const active = document.fullscreenElement === proxyView || document.webkitFullscreenElement === proxyView;
+    fullscreenButton.setAttribute("aria-pressed", String(active));
+    fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+    fullscreenButton.title = active ? "Exit fullscreen" : "Fullscreen";
+  }
+  fullscreenButton.addEventListener("click", async () => {
+    try {
+      const active = document.fullscreenElement === proxyView || document.webkitFullscreenElement === proxyView;
+      if (active) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) await exit.call(document);
+      } else {
+        const request = proxyView.requestFullscreen || proxyView.webkitRequestFullscreen;
+        if (!request) {
+          toast("Fullscreen is not supported by this browser");
+          return;
+        }
+        await request.call(proxyView);
+      }
+    } catch (err) {
+      console.warn("fullscreen:", err);
+      toast("Could not change fullscreen mode");
+    }
+    syncProxyFullscreen();
+  });
+  document.addEventListener("fullscreenchange", syncProxyFullscreen);
+  document.addEventListener("webkitfullscreenchange", syncProxyFullscreen);
+  syncProxyFullscreen();
 
   // ---- Bookmarks & History (localStorage; never leaves this browser) --------
   const hostLabel = (url) => {
@@ -765,6 +964,7 @@
     const render = (state) => {
       if (!state) return;
       adblock.checked = state.enabled;
+      updateToggleCard(adblock);
       if (adblockCount) {
         adblockCount.textContent = state.blocked
           ? `Blocked ${state.blocked.toLocaleString()} requests · ${state.domains.toLocaleString()} domains on the list.`
@@ -826,6 +1026,16 @@
   aboutBlank.addEventListener("change", () => {
     store.set("aboutblank", aboutBlank.checked ? "1" : "0");
     if (aboutBlank.checked) openInAboutBlank();
+  });
+  function updateToggleCard(input) {
+    const card = input.closest(".set-card");
+    if (!card) return;
+    card.classList.toggle("toggle-on", input.checked);
+    card.classList.toggle("toggle-off", !input.checked);
+  }
+  $$(".toggle-field input[type=checkbox]").forEach((input) => {
+    updateToggleCard(input);
+    input.addEventListener("change", () => updateToggleCard(input));
   });
 
   // ---- Tab cloak (presets + custom title & favicon) ----

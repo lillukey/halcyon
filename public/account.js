@@ -6,9 +6,9 @@
  * doesn't answer /h/acct/me (feature off, or a static cross-origin front that
  * doesn't proxy it), the whole account UI quietly hides itself.
  *
- * Accounts are pseudonymous (username + password, no email). Logging in syncs a
- * whitelist of this browser's "halcyon:" settings across devices; it does NOT
- * authorize the proxy tunnel (that's the separate PoW/passphrase gate).
+ * Accounts use a username + password (no email). Logging in syncs a whitelist of
+ * this browser's "halcyon:" settings across devices; it does NOT authorize the
+ * proxy tunnel (that's the separate PoW/passphrase gate).
  */
 (function () {
   "use strict";
@@ -31,11 +31,11 @@
   // Settings that sync with an account (a curated whitelist — NOT the big game
   // backups). Stored in localStorage under "halcyon:"+key by app.js.
   // NOTE: "history" is deliberately NOT synced — browsing history stays on this
-  // device only (the History view promises exactly that). We sync preferences +
-  // user-curated bookmarks, never a record of where you went.
+  // device only (the History view promises exactly that). We sync preferences,
+  // shortcuts, and user-curated bookmarks, never a record of where you went.
   const SYNC_KEYS = [
     "engine", "theme", "adblock", "aiblock", "discordblock", "popupblock",
-    "cleanurls", "bookmarks", "cloakTitle", "cloakIcon",
+    "cleanurls", "bookmarks", "shortcuts", "cloakTitle", "cloakIcon",
     "panicUrl", "aboutblank", "wisp",
   ];
   const PRESET_COLORS = ["#1fd1a3", "#34f0be", "#ffd27a", "#ff8a4c", "#ff6b9d", "#8a7dff", "#4cc3ff"];
@@ -83,6 +83,18 @@
     box-shadow:0 10px 26px rgba(31,209,163,.28)}
   .acct-submit:disabled{opacity:.6;cursor:default}
   .acct-fine{color:var(--faint);font-size:11.5px;margin:14px 2px 0;line-height:1.5}
+  .acct-name-row{display:flex;gap:9px}
+  .acct-name-row[hidden]{display:none}
+  .acct-name-row .acct-field{flex:1;min-width:0}
+  .acct-delete{border:1px solid rgba(255,90,90,.5);border-radius:11px;padding:10px 16px;
+    color:#ff8f8f;background:rgba(255,90,90,.08);font:inherit;font-weight:600;cursor:pointer}
+  .acct-delete:hover{background:rgba(255,90,90,.16)}
+  .acct-admin-table-wrap{overflow-x:auto}
+  .acct-admin-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
+  .acct-admin-table th,.acct-admin-table td{padding:8px 7px;border-bottom:1px solid var(--stroke-soft);
+    white-space:nowrap}
+  .acct-admin-table th{color:var(--muted);font-weight:600}
+  .acct-admin-note{color:var(--muted);font-size:12px;line-height:1.5}
   /* profile view */
   .acct-cta{max-width:440px;margin:6vh auto 0;text-align:center}
   .acct-cta .acct-av-lg{margin:0 auto 18px}
@@ -227,6 +239,16 @@
             <input class="acct-input" id="acct-u" name="username" autocomplete="username"
               autocapitalize="off" spellcheck="false" maxlength="20" placeholder="3–20 letters, digits or _" />
           </div>
+          <div class="acct-name-row" id="acct-name-fields" hidden>
+            <div class="acct-field">
+              <label for="acct-first-name">First name (optional)</label>
+              <input class="acct-input" id="acct-first-name" name="given-name" autocomplete="given-name" maxlength="50" />
+            </div>
+            <div class="acct-field">
+              <label for="acct-last-name">Last name (optional)</label>
+              <input class="acct-input" id="acct-last-name" name="family-name" autocomplete="family-name" maxlength="50" />
+            </div>
+          </div>
           <div class="acct-field">
             <label for="acct-p">Password</label>
             <input class="acct-input" id="acct-p" name="password" type="password"
@@ -235,8 +257,8 @@
           <p class="acct-err" id="acct-err"></p>
           <button class="acct-submit" type="submit" id="acct-go">Sign in</button>
         </form>
-        <p class="acct-fine">No email, no real name — just a username. Your settings sync across
-          devices; your password is salted + hashed and never leaves the server in the clear.</p>
+        <p class="acct-fine">No email is required. Your password is salted + hashed and never leaves the
+          server in the clear. Browsing history stays on this device.</p>
       </div>`;
     document.body.appendChild(m);
 
@@ -249,6 +271,7 @@
         mo === "login" ? "Sign in to sync your settings" : "Pick a name — it's all you need";
       $("#acct-go", m).textContent = mo === "login" ? "Sign in" : "Create account";
       $("#acct-p", m).autocomplete = mo === "login" ? "current-password" : "new-password";
+      $("#acct-name-fields", m).hidden = mo !== "register";
       $("#acct-err", m).textContent = "";
     };
     m.querySelectorAll(".acct-tabs button").forEach((b) =>
@@ -270,7 +293,12 @@
       go.disabled = true;
       go.textContent = mode === "login" ? "Signing in…" : "Creating…";
       try {
-        const res = await api(mode, { method: "POST", body: { username, password } });
+        const body = { username, password };
+        if (mode === "register") {
+          body.firstName = $("#acct-first-name", m).value;
+          body.lastName = $("#acct-last-name", m).value;
+        }
+        const res = await api(mode, { method: "POST", body });
         if (!res.ok || !res.j || !res.j.ok) {
           err.textContent = (res.j && res.j.error) || "Something went wrong";
           return;
@@ -310,12 +338,13 @@
     sec.className = "view";
     sec.dataset.view = "profile";
     sec.innerHTML = `
-      <header class="view-head"><h2>Account</h2><p>Sign in to carry your settings and a profile across devices.</p></header>
+      <header class="view-head"><h2>Account</h2><p>Sign in to sync settings and manage your private account details.</p></header>
       <div id="acct-signedout" class="acct-cta">
         <div class="acct-av-lg" style="background:var(--grad)">${DEFAULT_EMOJI}</div>
         <h3>Your Halcyon, everywhere</h3>
-        <p>Create a free account to sync your settings, bookmarks and history across every device —
-           and get a profile with a name and avatar. Pseudonymous: just a username, no email.</p>
+        <p>Create a free account to sync settings and bookmarks across devices. Browsing history stays
+           on this device. Optional first and last names are private and shown only to the site admin
+           if you accept the account activity notice.</p>
         <div class="acct-cta-btns">
           <button class="acct-btn-primary" id="acct-cta-register">Create account</button>
           <button class="acct-btn-ghost" id="acct-cta-login">Sign in</button>
@@ -351,11 +380,37 @@
       </div>
       <div class="acct-card2">
         <h4>PROFILE</h4>
+        <div class="acct-name-row">
+          <div class="acct-field"><label for="acct-first-name-edit">First name (optional; admin-only)</label>
+            <input class="acct-input" id="acct-first-name-edit" maxlength="50" value="${esc(user.firstName || "")}"></div>
+          <div class="acct-field"><label for="acct-last-name-edit">Last name (optional; admin-only)</label>
+            <input class="acct-input" id="acct-last-name-edit" maxlength="50" value="${esc(user.lastName || "")}"></div>
+        </div>
         <div class="acct-field"><label>Display name</label>
           <input class="acct-input" id="acct-dn" maxlength="40" value="${esc(p.displayName || "")}" placeholder="${esc(user.username)}"></div>
         <div class="acct-field"><label>Bio</label>
           <textarea class="acct-input" id="acct-bio" maxlength="200" placeholder="A line about you (optional)">${esc(p.bio || "")}</textarea></div>
         <button class="acct-btn-primary" id="acct-save">Save profile</button>
+      </div>
+      <div class="acct-card2">
+        <h4>ACCOUNT ACTIVITY PRIVACY</h4>
+        <p class="acct-admin-note">The site administrator can see your username, optional first and last names,
+          account creation date, and latest successful sign-in time. Browsing destinations and games history
+          are not collected. To stop appearing in the admin list, delete your account.</p>
+        <button class="acct-delete" id="acct-delete-account" type="button">Delete account</button>
+      </div>
+      <div class="acct-card2" id="acct-admin-card" hidden>
+        <h4>ADMIN · ACCOUNT ACTIVITY</h4>
+        <p class="acct-admin-note">All accounts are listed. This is the latest
+          sign-in, not live presence; browsing destinations and games history are not collected here.</p>
+        <div class="acct-admin-table-wrap">
+          <table class="acct-admin-table">
+            <thead><tr><th>Username</th><th>Name</th><th>Created</th><th>Latest sign-in</th></tr></thead>
+            <tbody id="acct-admin-users"></tbody>
+          </table>
+        </div>
+        <p class="acct-admin-note" id="acct-admin-status" role="status"></p>
+        <button class="acct-btn-ghost" id="acct-admin-more" type="button" hidden>Load more</button>
       </div>
       <div class="acct-card2">
         <div class="acct-row">
@@ -401,12 +456,16 @@
           bio: $("#acct-bio", host).value.trim(),
           emoji: selEmoji,
           color: selColor,
+          firstName: $("#acct-first-name-edit", host).value,
+          lastName: $("#acct-last-name-edit", host).value,
         },
       });
       btn.disabled = false;
       btn.textContent = "Save profile";
       if (res.ok && res.j && res.j.ok) {
         user.profile = res.j.profile;
+        user.firstName = res.j.firstName || "";
+        user.lastName = res.j.lastName || "";
         renderAvatar();
         renderSignedIn();
         toast("Profile saved");
@@ -415,6 +474,137 @@
       }
     });
     $("#acct-signout", host).addEventListener("click", signOut);
+    $("#acct-delete-account", host).addEventListener("click", showDeleteAccountDialog);
+    $("#acct-admin-more", host).addEventListener("click", () => {
+      loadAdminPanel(host, adminNextPageToken, true);
+    });
+    loadAdminPanel(host);
+  }
+
+  let adminNextPageToken = "";
+  async function loadAdminPanel(host, pageToken = "", append = false) {
+    const card = $("#acct-admin-card", host);
+    const status = $("#acct-admin-status", host);
+    const body = $("#acct-admin-users", host);
+    const more = $("#acct-admin-more", host);
+    const path = "admin/users" + (pageToken ? "?pageToken=" + encodeURIComponent(pageToken) : "");
+    let res;
+    try {
+      res = await api(path);
+    } catch {
+      card.hidden = true;
+      return;
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 503) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    if (!res.ok || !res.j || !res.j.ok) {
+      status.textContent = "Could not load account activity.";
+      return;
+    }
+    if (!append) body.replaceChildren();
+    const users = res.j.users || [];
+    for (const account of users) {
+      const row = document.createElement("tr");
+      const cells = [
+        account.username || "",
+        [account.firstName, account.lastName].filter(Boolean).join(" ") || "—",
+        formatAdminDate(account.createdAt),
+        formatAdminDate(account.lastLoginAt),
+      ];
+      for (const value of cells) {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      }
+      body.appendChild(row);
+    }
+    if (!append && users.length === 0) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.textContent = "No accounts found.";
+      row.appendChild(cell);
+      body.appendChild(row);
+    }
+    adminNextPageToken = res.j.nextPageToken || "";
+    more.hidden = !adminNextPageToken;
+    status.textContent = "";
+  }
+
+  function formatAdminDate(value) {
+    if (!value) return "Never";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+  }
+
+  function showDeleteAccountDialog() {
+    let modal = $("#acct-delete-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.className = "acct-modal";
+      modal.id = "acct-delete-modal";
+      modal.innerHTML = `
+        <div class="acct-card" role="dialog" aria-modal="true" aria-labelledby="acct-delete-title">
+          <h3 id="acct-delete-title">Delete your account?</h3>
+          <p class="acct-admin-note">This permanently deletes your account, optional name, profile, synced settings,
+            and sign-in record. Your local browser data stays on this device. Enter your password and username
+            to confirm. If this is the configured admin account, admin access will be removed.</p>
+          <form id="acct-delete-form" autocomplete="off">
+            <div class="acct-field"><label for="acct-delete-password">Password</label>
+              <input class="acct-input" id="acct-delete-password" type="password" autocomplete="current-password" required></div>
+            <div class="acct-field"><label for="acct-delete-username">Type your username to confirm</label>
+              <input class="acct-input" id="acct-delete-username" autocomplete="off" required></div>
+            <p class="acct-err" id="acct-delete-error" role="alert"></p>
+            <button class="acct-delete" id="acct-delete-confirm" type="submit">Delete account permanently</button>
+            <button class="acct-btn-ghost" id="acct-delete-cancel" type="button">Cancel</button>
+          </form>
+        </div>`;
+      document.body.appendChild(modal);
+      $("#acct-delete-cancel", modal).addEventListener("click", () => { modal.hidden = true; });
+      $("#acct-delete-form", modal).addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const password = $("#acct-delete-password", modal).value;
+        const confirmUsername = $("#acct-delete-username", modal).value.trim();
+        const error = $("#acct-delete-error", modal);
+        const confirm = $("#acct-delete-confirm", modal);
+        error.textContent = "";
+        if (confirmUsername.toLowerCase() !== String(user.username).toLowerCase()) {
+          error.textContent = "The username does not match your account";
+          return;
+        }
+        confirm.disabled = true;
+        confirm.textContent = "Deleting…";
+        let res;
+        try {
+          res = await api("me", {
+            method: "DELETE",
+            body: { password, confirmUsername },
+          });
+        } catch {
+          confirm.disabled = false;
+          confirm.textContent = "Delete account permanently";
+          error.textContent = "Network error — check your account status before retrying";
+          return;
+        }
+        if (!res.ok || !res.j || !res.j.ok) {
+          confirm.disabled = false;
+          confirm.textContent = "Delete account permanently";
+          error.textContent = (res.j && res.j.error) || "Couldn't delete the account";
+          return;
+        }
+        modal.hidden = true;
+        user = null;
+        renderAll();
+        toast("Account deleted. Local browser data remains on this device.");
+      });
+    }
+    $("#acct-delete-password", modal).value = "";
+    $("#acct-delete-username", modal).value = "";
+    $("#acct-delete-error", modal).textContent = "";
+    modal.hidden = false;
   }
 
   function renderAvatar() {

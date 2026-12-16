@@ -104,9 +104,25 @@
 
             <div class="ql-label bm-label" id="bookmarks-label" hidden>Bookmarks</div>
             <div class="quicklinks" id="bookmarks"></div>
-
-            <div class="ql-label">Jump back in</div>
+            <div class="shortcut-heading">
+              <div class="ql-label">Jump back in</div>
+              <button class="shortcut-edit-btn" id="shortcuts-edit" type="button" aria-expanded="false">Customize</button>
+            </div>
+            <div class="shortcut-editor" id="shortcuts-editor" hidden>
+              <div class="shortcut-editor-list" id="shortcut-editor-list"></div>
+              <form class="shortcut-add-form" id="shortcut-add-form">
+                <input id="shortcut-name" type="text" maxlength="32" placeholder="Shortcut name" aria-label="Shortcut name" required />
+                <input id="shortcut-url" type="text" maxlength="2048" placeholder="Website URL" aria-label="Website URL" inputmode="url" required />
+                <button type="submit">Add</button>
+              </form>
+              <div class="shortcut-editor-actions">
+                <span>Changes are saved automatically.</span>
+                <button id="shortcuts-cancel" type="button">Cancel</button>
+                <button id="shortcuts-save" type="button">Save shortcuts</button>
+              </div>
+            </div>
             <div class="quicklinks" id="quicklinks"></div>
+            <p class="shortcuts-empty" id="shortcuts-empty" hidden>No shortcuts yet. Customize to add one.</p>
           </div>
         </section>
 
@@ -363,6 +379,7 @@
             </form>
             <button class="tb-btn" id="tb-bookmark" title="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M12 17.3l-6.2 3.7 1.6-7L2 9.2l7.1-.6L12 2l2.9 6.6 7.1.6-5.4 4.8 1.6 7z"/></svg></button>
             <button class="tb-btn" id="tb-overlay" title="Remove overlay (dismiss modal + restore scroll)"><svg viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            <button class="tb-btn" id="tb-fullscreen" type="button" title="Enter fullscreen" aria-label="Enter fullscreen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg></button>
             <button class="tb-btn" id="tb-newtab" title="Open in new tab"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg></button>
             <button class="tb-btn" id="tb-home" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg></button>
           </div>

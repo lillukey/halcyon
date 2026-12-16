@@ -4,7 +4,8 @@
   "description": "Self-hosted web proxy on Scramjet 2.x + Wisp + libcurl, with a built-in ad/tracker/malware blocker.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "keywords": [
     "web-proxy",

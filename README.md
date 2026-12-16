@@ -15,13 +15,15 @@ Source: [github.com/Novaro1/halcyon](https://github.com/Novaro1/halcyon).
 
 - **Scramjet 2.x engine** — the current controller/frame architecture, not the
   old `ScramjetController` API. Verified against Wikipedia, DuckDuckGo, and more.
-- **Homepage** with an omni search/URL bar and quick-launch shortcuts.
+- **Homepage** with an omni search/URL bar and customizable quick-launch
+  shortcuts.
 - **Apps grid** of common sites, one click to launch.
 - **Tabbed browsing** — real tabs, each its own Scramjet frame + iframe sharing
   the one controller/transport/service worker; only the active tab renders while
   the rest stay mounted and keep their state. Tab strip with live page titles,
   close buttons and a **+** for new tabs.
-- **In-proxy toolbar** — back / forward / reload / address bar / open-in-new-tab / home.
+- **In-proxy toolbar** — back / forward / reload / address bar / open-in-new-tab /
+  home / fullscreen.
 - **Bookmarks & history** — a star in the toolbar bookmarks the current site (it
   then appears as a row on the home page); every visit is recorded to a History
   view (deduped, most-recent-first, with per-row remove and a clear button). Both
@@ -111,6 +113,18 @@ Environment:
 - `HALCYON_PASSWORD` — if set, the whole site *and* the Wisp tunnel require a
   passphrase (cookie-gated). Required before exposing Halcyon to anyone else, so
   it can't be abused as an open proxy.
+- `HALCYON_FS_PROJECT` and `HALCYON_FS_SA_JSON` (or `HALCYON_FS_SA_FILE`) —
+  enable Firestore-backed accounts. Keep the service-account credential private.
+  Public profile lookup is disabled by default; set `HALCYON_PUBLIC_PROFILES=true`
+  only if you intentionally want profiles available without signing in.
+- `HALCYON_ADMIN_USERNAME` — optionally designate an existing account username as
+  the admin. The admin view lists all accounts and shows their username,
+  optional first/last names, creation date, and latest successful sign-in. It
+  does not collect proxy destinations or games history. Users cannot opt out
+  while keeping an account; deleting the account removes its Firestore user and
+  username records. Account deletion requires the password and username; local
+  browser data remains on the device. Deleting the admin account also removes
+  admin access. Set this only after creating the admin account.
 - `HALCYON_DNS` — comma-separated plain-DNS resolver IPs the server uses to look
   up destination hosts (default `1.1.1.1,1.0.0.1`, Cloudflare). Point it at a
   filtering resolver — e.g. `94.140.14.14,94.140.15.15` (AdGuard DNS) or

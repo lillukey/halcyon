@@ -670,14 +670,35 @@ function isAuthed(req) {
   return false;
 }
 
-function readBody(req) {
+const BODY_TOO_LARGE = Symbol("body too large");
+
+function readBody(req, cap = 4096) {
   return new Promise((resolve) => {
-    let data = "";
+    let chunks = [];
+    let size = 0;
+    let tooLarge = false;
+    let done = false;
+    const finish = (value) => {
+      if (!done) {
+        done = true;
+        resolve(value);
+      }
+    };
+
     req.on("data", (c) => {
-      data += c;
-      if (data.length > 4096) req.destroy(); // no big bodies here
+      if (tooLarge) return;
+      size += c.length;
+      if (size > cap) {
+        tooLarge = true;
+        chunks = [];
+        finish(BODY_TOO_LARGE);
+        return;
+      }
+      chunks.push(c);
     });
-    req.on("end", () => resolve(data));
+    req.on("end", () => finish(Buffer.concat(chunks).toString("utf8")));
+    req.on("close", () => finish(tooLarge ? BODY_TOO_LARGE : null));
+    req.on("error", () => finish(null));
   });
 }
 
@@ -875,6 +896,14 @@ const server = http.createServer(async (req, res) => {
         return res.end("Too many attempts — wait a minute.");
       }
       const raw = await readBody(req);
+      if (raw === BODY_TOO_LARGE) {
+        res.writeHead(413, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end('{"ok":false,"error":"request too large"}');
+      }
+      if (raw === null) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end('{"ok":false,"error":"bad request"}');
+      }
       let token = "";
       let number = NaN;
       try {
@@ -924,9 +953,19 @@ const server = http.createServer(async (req, res) => {
             return res.end("Too many attempts — wait a minute.");
           }
           const body = await readBody(req);
+          if (body === BODY_TOO_LARGE) {
+            res.writeHead(413, { "Content-Type": "text/plain; charset=utf-8" });
+            return res.end("Request too large.");
+          }
+          if (body === null) {
+            res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+            return res.end("Bad request.");
+          }
           const pw = new URLSearchParams(body).get("password") || "";
+          const submitted = createHash("sha256").update(pw + "::halcyon-auth").digest();
+          const expected = Buffer.from(AUTH_TOKEN, "hex");
           const ok =
-            createHash("sha256").update(pw + "::halcyon-auth").digest("hex") === AUTH_TOKEN;
+            submitted.length === expected.length && timingSafeEqual(submitted, expected);
           if (ok) {
             const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
             res.writeHead(303, {
