@@ -953,7 +953,6 @@
   const cloakTitle = $("#set-cloak-title");
   const cloakIcon = $("#set-cloak-icon");
   const cloakPreset = $("#set-cloak-preset");
-  const aboutBlank = $("#set-aboutblank");
   const panicUrl = $("#set-panic-url");
 
   // Ad blocker toggle + live count (server-side blocking)
@@ -964,7 +963,6 @@
     const render = (state) => {
       if (!state) return;
       adblock.checked = state.enabled;
-      updateToggleCard(adblock);
       if (adblockCount) {
         adblockCount.textContent = state.blocked
           ? `Blocked ${state.blocked.toLocaleString()} requests · ${state.domains.toLocaleString()} domains on the list.`
@@ -1014,7 +1012,6 @@
   wispIn.value = store.get("wisp", "");
   cloakTitle.value = store.get("cloakTitle", "");
   cloakIcon.value = store.get("cloakIcon", "");
-  aboutBlank.checked = store.get("aboutblank", "0") === "1";
   panicUrl.value = store.get("panicUrl", "https://classroom.google.com");
 
   engineSel.addEventListener("change", () => store.set("engine", engineSel.value));
@@ -1023,20 +1020,7 @@
     alert("Wisp server saved. Reload the page to apply.");
   });
   panicUrl.addEventListener("change", () => store.set("panicUrl", panicUrl.value.trim()));
-  aboutBlank.addEventListener("change", () => {
-    store.set("aboutblank", aboutBlank.checked ? "1" : "0");
-    if (aboutBlank.checked) openInAboutBlank();
-  });
-  function updateToggleCard(input) {
-    const card = input.closest(".set-card");
-    if (!card) return;
-    card.classList.toggle("toggle-on", input.checked);
-    card.classList.toggle("toggle-off", !input.checked);
-  }
-  $$(".toggle-field input[type=checkbox]").forEach((input) => {
-    updateToggleCard(input);
-    input.addEventListener("change", () => updateToggleCard(input));
-  });
+  $("#set-aboutblank")?.addEventListener("click", openInAboutBlank);
 
   // ---- Tab cloak (presets + custom title & favicon) ----
   const CLOAK_PRESETS = [

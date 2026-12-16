@@ -232,6 +232,7 @@ test("public profile lookup is private by default and excludes account secrets w
       { ip: "127.0.0.1", secure: false }
     );
     assert.equal(loginResponse.statusCode, 200);
+    assert.equal(JSON.parse(loginResponse.body).user.isAdmin, true);
     assert.ok(loginWriteFields.lastLoginAt.stringValue);
 
     const badDeleteResponse = makeResponse();

@@ -126,8 +126,10 @@
   .acct-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
   .acct-sync{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
   .acct-dot{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 8px var(--teal)}
-  .acct-signout{background:none;border:1px solid var(--stroke);color:#ff8f8f;border-radius:11px;
-    padding:10px 18px;font:inherit;font-weight:600;font-size:13px;cursor:pointer}
+  .acct-signout{background:rgba(255,90,90,.1);border:1px solid rgba(255,90,90,.28);color:#ff9a9a;border-radius:11px;
+    padding:11px 20px;font:inherit;font-weight:600;font-size:14px;cursor:pointer;transition:background .16s,transform .12s}
+  .acct-signout:hover{background:rgba(255,90,90,.18)}
+  .acct-signout:active{transform:scale(.97)}
   .acct-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10000;
     background:var(--glass-strong);border:1px solid var(--stroke);border-radius:13px;padding:12px 18px;
     color:var(--text);font-size:13.5px;box-shadow:0 16px 40px rgba(0,0,0,.5);backdrop-filter:blur(12px);
@@ -586,7 +588,7 @@
         } catch {
           confirm.disabled = false;
           confirm.textContent = "Delete account permanently";
-          error.textContent = "Network error — check your account status before retrying";
+          error.textContent = "Network error — account was not deleted";
           return;
         }
         if (!res.ok || !res.j || !res.j.ok) {
