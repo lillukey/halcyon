@@ -408,9 +408,9 @@
       <div class="acct-card2">
         <h4>PROFILE</h4>
         <div class="acct-name-row">
-          <div class="acct-field"><label for="acct-first-name-edit">First name (optional; admin-only)</label>
+          <div class="acct-field"><label for="acct-first-name-edit">First name</label>
             <input class="acct-input" id="acct-first-name-edit" maxlength="50" value="${esc(user.firstName || "")}"></div>
-          <div class="acct-field"><label for="acct-last-name-edit">Last name (optional; admin-only)</label>
+          <div class="acct-field"><label for="acct-last-name-edit">Last name</label>
             <input class="acct-input" id="acct-last-name-edit" maxlength="50" value="${esc(user.lastName || "")}"></div>
         </div>
         <div class="acct-field"><label>Display name</label>
