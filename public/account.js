@@ -39,8 +39,8 @@
     "panicUrl", "aboutblank", "wisp",
   ];
   const PRESET_COLORS = ["#1fd1a3", "#34f0be", "#ffd27a", "#ff8a4c", "#ff6b9d", "#8a7dff", "#4cc3ff"];
-  const DEFAULT_EMOJI = "🐦";
-  const EMOJI_CHOICES = ["🐦","🕊️","🦅","🦉","🐧","🦊","🐺","🐱","🐼","🐸","🐙","🦄","🚀","🌙","⭐","🔥","🌊","🍀","🎧","🎮","📚","💎","👾","🧠"];
+  const DEFAULT_EMOJI = "👤";
+  const EMOJI_CHOICES = ["👤","🐦","🕊️","🦅","🦉","🐧","🦊","🐺","🐱","🐼","🐸","🐙","🦄","🚀","🌙","⭐","🔥","🌊","🍀","🎧","🎮","📚","💎","👾","🧠"];
 
   let user = null; // null = signed out; object = signed in
   let suppressPush = false; // true while we WRITE pulled settings (don't echo back)
@@ -116,6 +116,35 @@
   .acct-card2{background:var(--glass);border:1px solid var(--stroke-soft);border-radius:16px;
     padding:18px;margin-bottom:14px}
   .acct-card2 h4{margin:0 0 12px;font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+  /* Desktop / default: side-by-side */
+.acct-danger-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.acct-danger-row h4 {
+  margin-bottom: 6px;
+}
+
+.acct-danger-row .acct-admin-note {
+  margin: 0;
+}
+
+.acct-danger-row .acct-delete {
+  flex-shrink: 0;
+}
+
+/* Mobile: stacks button underneath */
+@media (max-width: 600px) {
+  .acct-danger-row {
+    flex-direction: column;
+    align-items: flex-start; /* Left-aligns the button under the text */
+    gap: 12px;
+  }
+}
+
   .acct-emoji-grid{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
   .acct-emoji-grid button{width:38px;height:38px;border-radius:10px;border:1px solid transparent;
     background:rgba(0,0,0,.2);font-size:19px;cursor:pointer;transition:.15s}
@@ -243,12 +272,12 @@
           </div>
           <div class="acct-name-row" id="acct-name-fields" hidden>
             <div class="acct-field">
-              <label for="acct-first-name">First name (optional)</label>
-              <input class="acct-input" id="acct-first-name" name="given-name" autocomplete="given-name" maxlength="50" />
+              <label for="acct-first-name">First name</label>
+              <input class="acct-input" id="acct-first-name" name="given-name" autocomplete="given-name" maxlength="50"/>
             </div>
             <div class="acct-field">
-              <label for="acct-last-name">Last name (optional)</label>
-              <input class="acct-input" id="acct-last-name" name="family-name" autocomplete="family-name" maxlength="50" />
+              <label for="acct-last-name">Last name</label>
+              <input class="acct-input" id="acct-last-name" name="family-name" autocomplete="family-name" maxlength="50"/>
             </div>
           </div>
           <div class="acct-field">
@@ -259,8 +288,8 @@
           <p class="acct-err" id="acct-err"></p>
           <button class="acct-submit" type="submit" id="acct-go">Sign in</button>
         </form>
-        <p class="acct-fine">No email is required. Your password is salted + hashed and never leaves the
-          server in the clear. Browsing history stays on this device.</p>
+        <p class="acct-fine">No email is required. Your password is encrypted and never leaves the
+          server. Browsing history stays on this device.</p>
       </div>`;
     document.body.appendChild(m);
 
@@ -270,7 +299,7 @@
       m.querySelectorAll(".acct-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.mode === mo));
       $("#acct-title", m).textContent = mo === "login" ? "Welcome back" : "Create your account";
       $("#acct-subtitle", m).textContent =
-        mo === "login" ? "Sign in to sync your settings" : "Pick a name — it's all you need";
+        mo === "login" ? "Sign in to sync your settings" : "Pick a username and password to create your account";
       $("#acct-go", m).textContent = mo === "login" ? "Sign in" : "Create account";
       $("#acct-p", m).autocomplete = mo === "login" ? "current-password" : "new-password";
       $("#acct-name-fields", m).hidden = mo !== "register";
@@ -340,13 +369,12 @@
     sec.className = "view";
     sec.dataset.view = "profile";
     sec.innerHTML = `
-      <header class="view-head"><h2>Account</h2><p>Sign in to sync settings and manage your private account details.</p></header>
+      <header class="view-head"><h2>Account</h2><p>Sign in to sync settings and manage your account details.</p></header>
       <div id="acct-signedout" class="acct-cta">
         <div class="acct-av-lg" style="background:var(--grad)">${DEFAULT_EMOJI}</div>
         <h3>Your Halcyon, everywhere</h3>
         <p>Create a free account to sync settings and bookmarks across devices. Browsing history stays
-           on this device. Optional first and last names are private and shown only to the site admin
-           if you accept the account activity notice.</p>
+           on this device.</p>
         <div class="acct-cta-btns">
           <button class="acct-btn-primary" id="acct-cta-register">Create account</button>
           <button class="acct-btn-ghost" id="acct-cta-login">Sign in</button>
@@ -394,25 +422,37 @@
           <textarea class="acct-input" id="acct-bio" maxlength="200" placeholder="A line about you (optional)">${esc(p.bio || "")}</textarea></div>
         <button class="acct-btn-primary" id="acct-save">Save profile</button>
       </div>
-      <div class="acct-card2">
-        <h4>ACCOUNT ACTIVITY PRIVACY</h4>
-        <p class="acct-admin-note">The site administrator can see your username, optional first and last names,
-          account creation date, and latest successful sign-in time. Browsing destinations and games history
-          are not collected. To stop appearing in the admin list, delete your account.</p>
+      <div class="acct-card2 acct-danger-row">
+        <div class="acct-card2-text">
+          <h4>DANGER ZONE</h4>
+          <p class="acct-admin-note">Warning: Deleting your account is permanent and cannot be undone.</p>
+        </div>
         <button class="acct-delete" id="acct-delete-account" type="button">Delete account</button>
       </div>
       <div class="acct-card2" id="acct-admin-card" hidden>
-        <h4>ADMIN · ACCOUNT ACTIVITY</h4>
-        <p class="acct-admin-note">All accounts are listed. This is the latest
-          sign-in, not live presence; browsing destinations and games history are not collected here.</p>
+        <h4>ACCOUNT ACTIVITY</h4>
+        <p class="acct-admin-note">All accounts and latest sign-in times are listed.</p>
         <div class="acct-admin-table-wrap">
           <table class="acct-admin-table">
-            <thead><tr><th>Username</th><th>Name</th><th>Created</th><th>Latest sign-in</th></tr></thead>
+            <thead><tr><th>Username</th><th>Name</th><th>Created</th><th>Latest sign-in</th><th>Browsing history</th></tr></thead>
             <tbody id="acct-admin-users"></tbody>
           </table>
         </div>
         <p class="acct-admin-note" id="acct-admin-status" role="status"></p>
         <button class="acct-btn-ghost" id="acct-admin-more" type="button" hidden>Load more</button>
+
+        <div id="acct-user-hist-wrap" hidden style="margin-top:18px;padding-top:14px;border-top:1px solid var(--stroke-soft)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <h4 id="acct-user-hist-title" style="margin:0">BROWSING HISTORY</h4>
+            <button class="acct-btn-ghost" id="acct-user-hist-close" type="button" style="padding:4px 10px;font-size:12px">Close</button>
+          </div>
+          <div class="acct-admin-table-wrap">
+            <table class="acct-admin-table">
+              <thead><tr><th>Activity</th><th>Type</th></tr></thead>
+              <tbody id="acct-user-hist-body"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
       <div class="acct-card2">
         <div class="acct-row">
@@ -521,12 +561,21 @@
         cell.textContent = value;
         row.appendChild(cell);
       }
+      const histCell = document.createElement("td");
+      const histBtn = document.createElement("button");
+      histBtn.type = "button";
+      histBtn.className = "acct-btn-ghost";
+      histBtn.style.cssText = "padding:4px 10px;font-size:11.5px";
+      histBtn.textContent = "Browsing history";
+      histBtn.addEventListener("click", () => showUserHistory(host, account.username));
+      histCell.appendChild(histBtn);
+      row.appendChild(histCell);
       body.appendChild(row);
     }
     if (!append && users.length === 0) {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
-      cell.colSpan = 4;
+      cell.colSpan = 5;
       cell.textContent = "No accounts found.";
       row.appendChild(cell);
       body.appendChild(row);
@@ -534,6 +583,43 @@
     adminNextPageToken = res.j.nextPageToken || "";
     more.hidden = !adminNextPageToken;
     status.textContent = "";
+  }
+  async function showUserHistory(host, username) {
+    const wrap = $("#acct-user-hist-wrap", host);
+    const title = $("#acct-user-hist-title", host);
+    const tbody = $("#acct-user-hist-body", host);
+    const closeBtn = $("#acct-user-hist-close", host);
+    if (!wrap || !tbody) return;
+
+    closeBtn.onclick = () => { wrap.hidden = true; };
+    title.textContent = `${String(username || "").toUpperCase()} — BROWSING HISTORY`;
+    tbody.innerHTML = `<tr><td colspan="2">Loading…</td></tr>`;
+    wrap.hidden = false;
+
+    try {
+      const res = await api("admin/activity?user=" + encodeURIComponent(username));
+      if (!res.ok || !res.j || !res.j.ok) {
+        tbody.innerHTML = `<tr><td colspan="2">Could not load history.</td></tr>`;
+        return;
+      }
+      const items = res.j.items || [];
+      if (!items.length) {
+        tbody.innerHTML = `<tr><td colspan="2">No activity recorded yet.</td></tr>`;
+        return;
+      }
+      tbody.replaceChildren();
+      for (const entry of items) {
+        const tr = document.createElement("tr");
+        const tdItem = document.createElement("td");
+        tdItem.textContent = entry.item;
+        const tdType = document.createElement("td");
+        tdType.textContent = entry.type;
+        tr.append(tdItem, tdType);
+        tbody.appendChild(tr);
+      }
+    } catch {
+      tbody.innerHTML = `<tr><td colspan="2">Network error.</td></tr>`;
+    }
   }
 
   function formatAdminDate(value) {
@@ -551,16 +637,16 @@
       modal.innerHTML = `
         <div class="acct-card" role="dialog" aria-modal="true" aria-labelledby="acct-delete-title">
           <h3 id="acct-delete-title">Delete your account?</h3>
-          <p class="acct-admin-note">This permanently deletes your account, optional name, profile, synced settings,
-            and sign-in record. Your local browser data stays on this device. Enter your password and username
-            to confirm. If this is the configured admin account, admin access will be removed.</p>
+          <p class="acct-admin-note">Are you sure? This will permanently deletes your account, optional name, profile, synced settings,
+            and sign-in record. Please enter your password and username
+            to confirm.</p>
           <form id="acct-delete-form" autocomplete="off">
             <div class="acct-field"><label for="acct-delete-password">Password</label>
               <input class="acct-input" id="acct-delete-password" type="password" autocomplete="current-password" required></div>
             <div class="acct-field"><label for="acct-delete-username">Type your username to confirm</label>
               <input class="acct-input" id="acct-delete-username" autocomplete="off" required></div>
             <p class="acct-err" id="acct-delete-error" role="alert"></p>
-            <button class="acct-delete" id="acct-delete-confirm" type="submit">Delete account permanently</button>
+            <button class="acct-delete" id="acct-delete-confirm" type="submit">Delete Aermanently</button>
             <button class="acct-btn-ghost" id="acct-delete-cancel" type="button">Cancel</button>
           </form>
         </div>`;

@@ -8,7 +8,19 @@
     set: (k, v) => localStorage.setItem("halcyon:" + k, v),
     del: (k) => localStorage.removeItem("halcyon:" + k),
   };
-
+  
+  let skipNextSearchLog = false;
+  function logUserActivity(item, type) {
+    const clean = String(item || "").trim();
+    if (!clean) return;
+    fetch("/h/acct/activity", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ item: clean, type }),
+      keepalive: true,
+    }).catch(() => {});
+  }
   // Tiny transient toast (inline-styled so it needs no CSS).
   let toastEl = null, toastT = 0;
   function toast(msg) {
@@ -118,7 +130,12 @@
       name.textContent = s.name;
       el.append(icon, name);
     }
-    el.addEventListener("click", () => launch(s.url));
+    el.addEventListener("click", () => {
+      logUserActivity(s.name, "Apps");
+      skipNextSearchLog = true;
+      launch(s.url);
+    });
+
     // Warm the engine the moment the pointer lands on a tile, so the click
     // that follows navigates a hot runtime instead of cold-booting it.
     el.addEventListener("pointerenter", () => Halcyon.preboot().catch(() => {}), {
@@ -375,6 +392,7 @@
     } catch (_) {}
   }
   function playGame(g) {
+    logUserActivity(g.title || g.slug, "Games");
     gameFrame.src = g.s === "gnmath"
       ? "gm/" + g.file                            // gn-math wrapper (same-origin; SW serves it)
       : "g/games/" + g.slug + "/index.html";      // Seraph game (same-origin; SW serves it)
@@ -693,6 +711,11 @@
   // Navigate the active tab (creating one if none exist).
   async function launch(input) {
     if (!input) return;
+    if (skipNextSearchLog) {
+      skipNextSearchLog = false;
+    } else {
+      logUserActivity(input, "Search");
+    }
     show("proxy");
     loader.classList.remove("hidden");
     tbInput.value = Halcyon.normalizeInput(input) || input;
