@@ -30,9 +30,6 @@
 
   // Settings that sync with an account (a curated whitelist — NOT the big game
   // backups). Stored in localStorage under "halcyon:"+key by app.js.
-  // NOTE: "history" is deliberately NOT synced — browsing history stays on this
-  // device only (the History view promises exactly that). We sync preferences,
-  // shortcuts, and user-curated bookmarks, never a record of where you went.
   const SYNC_KEYS = [
     "engine", "theme", "adblock", "aiblock", "discordblock", "popupblock",
     "cleanurls", "bookmarks", "shortcuts", "cloakTitle", "cloakIcon",
@@ -90,14 +87,15 @@
     color:#ff8f8f;background:rgba(255,90,90,.08);font:inherit;font-weight:600;cursor:pointer}
   .acct-delete:hover{background:rgba(255,90,90,.16)}
   .acct-admin-table-wrap{overflow-x:auto}
-  .acct-admin-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
-  .acct-admin-table th,.acct-admin-table td{padding:8px 7px;border-bottom:1px solid var(--stroke-soft);
-    white-space:nowrap}
+  .acct-admin-table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left;font-size:12px}
+  .acct-admin-table th,.acct-admin-table td{padding:6px 4px;border-bottom:1px solid var(--stroke-soft);
+    white-space:normal;overflow-wrap:anywhere}
   .acct-admin-table th{color:var(--muted);font-weight:600}
+  .acct-admin-table button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
   .acct-admin-note{color:var(--muted);font-size:12px;line-height:1.5}
   /* profile view */
   .acct-cta{max-width:440px;margin:6vh auto 0;text-align:center}
-  .acct-cta .acct-av-lg{margin:0 auto 18px}
+  .acct-cta .hero-orb{width:84px;height:84px;margin:0 auto 18px}
   .acct-cta h3{font-family:var(--font-display);font-weight:600;font-size:24px;margin:0 0 8px}
   .acct-cta p{color:var(--muted);font-size:14.5px;line-height:1.6;margin:0 0 22px}
   .acct-cta-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
@@ -289,7 +287,7 @@
           <button class="acct-submit" type="submit" id="acct-go">Sign in</button>
         </form>
         <p class="acct-fine">No email is required. Your password is encrypted and never leaves the
-          server. Browsing history stays on this device.</p>
+          server. Browsing history may be collected.</p>
       </div>`;
     document.body.appendChild(m);
 
@@ -346,10 +344,10 @@
           const changed = applyServerSettings((user && user.settings) || {});
           renderAll();
           if (changed) {
-            toast("Signed in — syncing your settings…");
+            toast(user && user.isAdmin ? "Welcome back, admin" : "Signed in — syncing your settings…");
             setTimeout(() => location.reload(), 700);
           } else {
-            toast("Signed in");
+            toast(user && user.isAdmin ? "Welcome back, admin" : "Signed in");
           }
         }
       } catch {
@@ -371,10 +369,9 @@
     sec.innerHTML = `
       <header class="view-head"><h2>Account</h2><p>Sign in to sync settings and manage your account details.</p></header>
       <div id="acct-signedout" class="acct-cta">
-        <div class="acct-av-lg" style="background:var(--grad)">${DEFAULT_EMOJI}</div>
+        <span class="hero-orb"><span class="orb"></span></span>
         <h3>Your Halcyon, everywhere</h3>
-        <p>Create a free account to sync settings and bookmarks across devices. Browsing history stays
-           on this device.</p>
+        <p>Create a free account to sync settings and bookmarks across devices.</p>
         <div class="acct-cta-btns">
           <button class="acct-btn-primary" id="acct-cta-register">Create account</button>
           <button class="acct-btn-ghost" id="acct-cta-login">Sign in</button>
@@ -425,7 +422,7 @@
       <div class="acct-card2 acct-danger-row">
         <div class="acct-card2-text">
           <h4>DANGER ZONE</h4>
-          <p class="acct-admin-note">Warning: Deleting your account is permanent and cannot be undone.</p>
+          <p class="acct-admin-note">Deleting your account is permanent and cannot be undone. You will lose access to all of your saved data.</p>
         </div>
         <button class="acct-delete" id="acct-delete-account" type="button">Delete account</button>
       </div>
@@ -644,17 +641,17 @@
       modal.id = "acct-delete-modal";
       modal.innerHTML = `
         <div class="acct-card" role="dialog" aria-modal="true" aria-labelledby="acct-delete-title">
-          <h3 id="acct-delete-title">Delete your account?</h3>
+          <h3 id="acct-delete-title">Delete your account</h3>
           <p class="acct-admin-note">Are you sure? This will permanently deletes your account, optional name, profile, synced settings,
-            and sign-in record. Please enter your password and username
+            and sign-in record. Please enter your current username and password
             to confirm.</p>
           <form id="acct-delete-form" autocomplete="off">
+            <div class="acct-field"><label for="acct-delete-username">Username</label>
+              <input class="acct-input" id="acct-delete-username" autocomplete="off" required></div>
             <div class="acct-field"><label for="acct-delete-password">Password</label>
               <input class="acct-input" id="acct-delete-password" type="password" autocomplete="current-password" required></div>
-            <div class="acct-field"><label for="acct-delete-username">Type your username to confirm</label>
-              <input class="acct-input" id="acct-delete-username" autocomplete="off" required></div>
             <p class="acct-err" id="acct-delete-error" role="alert"></p>
-            <button class="acct-delete" id="acct-delete-confirm" type="submit">Delete Aermanently</button>
+            <button class="acct-delete" id="acct-delete-confirm" type="submit">Delete Permanently</button>
             <button class="acct-btn-ghost" id="acct-delete-cancel" type="button">Cancel</button>
           </form>
         </div>`;

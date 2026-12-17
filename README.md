@@ -235,8 +235,11 @@ redeploy. Links are handed out through your Discord.
 
 ## Known-incompatible sites
 
-- **YouTube** — does not work, and the reasons are **upstream of Halcyon**, in the
-  two WASM layers it builds on, so there's nothing to fix in this repo:
+- **YouTube** — remains an unverified/incompatible target for the proxied player.
+  The runtime was updated to Scramjet 2.1.0, controller 0.1.0, libcurl transport
+  2.0.6, and libcurl.js 0.7.5. The libcurl.js release updates curl and CA
+  certificates, but its release notes do not identify a YouTube-specific fix;
+  test actual playback before treating this as resolved:
   - **Rendering:** Scramjet's `oxc` JS rewriter *panics* (`Unterminated string`)
     on some of YouTube's `eval`'d code, so that script is never rewritten and the
     kevlar app fails to hydrate (it either limps up to the logged-out empty state
@@ -246,8 +249,9 @@ redeploy. Links are handed out through your Discord.
     can't complete the handshake to Google's video CDN
     (`googlevideo.com … error code 35: SSL connect error`), so video won't play.
   Wikipedia, DuckDuckGo and most normal sites are unaffected — this is specific to
-  YouTube's minified-eval + googlevideo combination. The earlier SponsorBlock
-  effort was archived (`archive/youtube/`) for the same underlying reasons.
+  YouTube's minified-eval + googlevideo combination. The archived SponsorBlock
+  code (`archive/youtube/`) operates above these loading/playback failures and
+  does not resolve them.
 
 ## How it fits together
 

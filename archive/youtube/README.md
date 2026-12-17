@@ -4,6 +4,12 @@ This folder holds the YouTube-specific code that was removed from Halcyon on
 2026-09-13. It is **not served and not loaded** — it lives here only so the work
 isn't lost if we ever revisit it.
 
+Halcyon's proxy dependencies have since been updated to Scramjet 2.1.0,
+controller 0.1.0, libcurl transport 2.0.6, and libcurl.js 0.7.5. The libcurl.js
+update includes newer curl and CA certificates, but does not document a
+YouTube-specific fix. Playback has not been verified through the updated proxy;
+restoring the ad-handling code below should not be expected to make YouTube load.
+
 ## Why it was removed
 
 All three pieces below worked *as written* — but produced no visible effect,

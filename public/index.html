@@ -167,8 +167,12 @@
           </div>
           <div class="game-play" id="game-play" hidden>
             <div class="game-bar">
-              <button class="game-btn" id="game-full" type="button"><span id="game-full-label">⛶ Fullscreen</span></button>
-              <button class="game-btn game-back" id="game-back" type="button">← Games</button>
+              <button class="game-btn" id="game-full" type="button" title="Enter fullscreen" aria-label="Enter fullscreen">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
+              </button>
+              <button class="game-btn game-back" id="game-back" type="button" title="Back to games" aria-label="Back to games">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
+              </button>
             </div>
             <iframe id="game-frame" title="game" scrolling="no" sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox allow-presentation" allow="autoplay; fullscreen; gamepad; clipboard-write; pointer-lock"></iframe>
           </div>
@@ -188,8 +192,11 @@
                   <select id="set-engine">
                     <option value="https://www.google.com/search?q=%s">Google</option>
                     <option value="https://duckduckgo.com/?q=%s">DuckDuckGo</option>
+                    <option value="https://search.yahoo.com/search?p=%s">Yahoo</option>
                     <option value="https://www.bing.com/search?q=%s">Bing</option>
                     <option value="https://search.brave.com/search?q=%s">Brave</option>
+                    <option value="https://www.ecosia.org/search?q=%s">Ecosia</option>
+                    <option value="https://baidu.com/s?wd=%s">Baidu</option>
                   </select>
                 </div>
               </label>
@@ -200,7 +207,7 @@
                 <div>
                   <span class="field-label">Block ads &amp; trackers</span>
                   <span class="field-hint">
-                    Drops requests to known ad &amp; analytics domains before they leave the tunnel.
+                    Blocks ads and trackers automatically before they can even load or track you.
                     <span id="adblock-count"></span>
                   </span>
                 </div>
@@ -248,9 +255,9 @@
                 <div>
                   <span class="field-label">Block pop-ups</span>
                   <span class="field-hint">
-                    Stops pop-ups, pop-unders and tab-redirect ads (window.open not
-                    tied to a click). Popups you actually click — logins, "open in
-                    new tab" — still work.
+                    Blocks annoying pop-ups and unwanted redirects. Windows that 
+                    open on their own are stopped, while pop-ups you actually click—like 
+                    login screens or links you open in a new tab—still work normally.
                   </span>
                 </div>
                 <span class="switch">
@@ -265,8 +272,9 @@
                 <div>
                   <span class="field-label">Clean tracking links</span>
                   <span class="field-hint">
-                    Strips tracking params (utm_*, fbclid, gclid…) from links you open.
-                    Loads the clean URL and shows it clean in the address bar.
+                    Cleans tracking codes from links you open. Hidden tags 
+                    used to follow you across the web are automatically removed, 
+                    loading a cleaner link right in your address bar.
                   </span>
                 </div>
                 <span class="switch">
@@ -296,8 +304,8 @@
                     <option value="">Custom…</option>
                   </select>
                 </div>
-                <input id="set-cloak-title" type="text" placeholder="Tab title (e.g. Classroom)" />
-                <input id="set-cloak-icon" type="text" placeholder="Icon — a site or image URL (e.g. classroom.google.com)" />
+                <input id="set-cloak-title" type="text" placeholder="Tab title (e.g. Gmail)" />
+                <input id="set-cloak-icon" type="text" placeholder="Icon — a site or image URL (e.g. mail.google.com)" />
               </div>
             </div>
 
@@ -314,7 +322,7 @@
             <div class="set-card">
               <div class="field">
                 <span class="field-label">Panic key</span>
-                <input id="set-panic-url" type="text" placeholder="https://classroom.google.com" />
+                <input id="set-panic-url" type="text" placeholder="https://mail.google.com/mail/u/0/#inbox"/>
                 <span class="field-hint">Press <kbd>Esc</kbd> twice to jump here instantly.</span>
               </div>
             </div>

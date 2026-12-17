@@ -281,6 +281,7 @@
   const gamesEmpty = $("#games-empty");
   const gamePlay = $("#game-play");
   const gameFrame = $("#game-frame");
+  const appShell = $("#app");
 
   // Curated shelves. FEATURED = the "full games" people sit down and sink time
   // into (sandbox / RPG / sim), shown as big hero cards (a cover is required so
@@ -397,21 +398,26 @@
       ? "gm/" + g.file                            // gn-math wrapper (same-origin; SW serves it)
       : "g/games/" + g.slug + "/index.html";      // Seraph game (same-origin; SW serves it)
     gamePlay.hidden = false;
+    appShell.classList.add("game-open");
     lockViewportZoom(true);
   }
   // ---- Fullscreen: blow the game player up to the whole screen (over the nav
   // rail), via the Fullscreen API on the player container so the controls stay. ----
-  const gameFullLabel = $("#game-full-label");
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
   function exitFs() { try { (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); } catch (_) {} }
   function enterFs() { try { (gamePlay.requestFullscreen || gamePlay.webkitRequestFullscreen)?.call(gamePlay); } catch (_) {} }
-  function syncFsLabel() { if (gameFullLabel) gameFullLabel.textContent = fsEl() ? "⛶ Exit full screen" : "⛶ Fullscreen"; }
+  function syncFsLabel() {
+    const label = fsEl() ? "Exit fullscreen" : "Enter fullscreen";
+    $("#game-full").setAttribute("aria-label", label);
+    $("#game-full").title = label;
+  }
   $("#game-full")?.addEventListener("click", () => { fsEl() ? exitFs() : enterFs(); });
   document.addEventListener("fullscreenchange", syncFsLabel);
   document.addEventListener("webkitfullscreenchange", syncFsLabel);
   function closeGame() {
     if (fsEl()) exitFs();            // drop out of fullscreen before hiding the player
     gamePlay.hidden = true;
+    appShell.classList.remove("game-open");
     gameFrame.src = "about:blank";
     lockViewportZoom(false);
   }
@@ -883,14 +889,29 @@
   });
 
   // -- History --
+  const MAX_HISTORY_ENTRIES = 300;
   const History = {
-    all() { try { return JSON.parse(store.get("history", "[]")); } catch { return []; } },
-    save(a) { store.set("history", JSON.stringify(a)); },
+    all() {
+      try {
+        const history = JSON.parse(store.get("history", "[]"));
+        if (!Array.isArray(history)) return [];
+        if (history.length > MAX_HISTORY_ENTRIES) {
+          const trimmed = history.slice(0, MAX_HISTORY_ENTRIES);
+          this.save(trimmed);
+          return trimmed;
+        }
+        return history;
+      } catch {
+        return [];
+      }
+    },
+    save(a) {
+      store.set("history", JSON.stringify(Array.isArray(a) ? a.slice(0, MAX_HISTORY_ENTRIES) : []));
+    },
     record(url, title) {
       if (!url || !/^https?:/.test(url)) return;
       let a = this.all().filter((h) => h.url !== url);
       a.unshift({ url, title: title || hostLabel(url), at: Date.now() });
-      if (a.length > 300) a = a.slice(0, 300);
       this.save(a);
       renderHistory();
     },
@@ -1047,14 +1068,14 @@
 
   // ---- Tab cloak (presets + custom title & favicon) ----
   const CLOAK_PRESETS = [
+    { name: "Gmail", title: "Inbox", icon: "mail.google.com" },
+    { name: "Google", title: "Google", icon: "google.com" },
+    { name: "Canvas", title: "Dashboard", icon: "instructure.com" },
     { name: "Google Classroom", title: "Home", icon: "classroom.google.com" },
     { name: "Google Docs", title: "Google Docs", icon: "docs.google.com" },
     { name: "Google Drive", title: "My Drive - Google Drive", icon: "drive.google.com" },
     { name: "Google Slides", title: "Google Slides", icon: "slides.google.com" },
     { name: "Google Sheets", title: "Google Sheets", icon: "sheets.google.com" },
-    { name: "Gmail", title: "Inbox", icon: "mail.google.com" },
-    { name: "Google", title: "Google", icon: "google.com" },
-    { name: "Canvas", title: "Dashboard", icon: "instructure.com" },
     { name: "Schoology", title: "Home | Schoology", icon: "schoology.com" },
     { name: "Clever", title: "Clever | Portal", icon: "clever.com" },
     { name: "Khan Academy", title: "Dashboard | Khan Academy", icon: "khanacademy.org" },

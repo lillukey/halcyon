@@ -127,6 +127,9 @@ input, select { font-family: inherit; }
   padding: 16px;
   gap: 16px;
 }
+#app.game-open { padding: 0; gap: 0; }
+#app.game-open .dock { display: none; }
+#app.game-open .main { border-radius: 0; }
 
 /* ---------------- Dock ---------------- */
 .dock {
@@ -932,9 +935,9 @@ kbd {
 .game-play[hidden] { display:none; }
 .game-play iframe { flex:1; width:100%; border:0; background:#000; }
 .game-bar { position:absolute; top:10px; right:10px; z-index:2; display:flex; gap:8px; }
-.game-btn { padding:9px 16px; border:0; border-radius:10px; cursor:pointer; font:700 14px/1 inherit;
+.game-btn { width:40px; height:40px; padding:0; display:grid; place-items:center; border:0; border-radius:10px; cursor:pointer;
   color:#0a1a14; background:linear-gradient(118deg,#1fd1a3,#ffd27a); box-shadow:0 6px 18px rgba(0,0,0,.5);
   transition:filter .12s ease; }
 .game-btn:hover { filter:brightness(1.06); }
-.game-btn#game-full { color:#eafff8; background:rgba(12,22,18,.72); backdrop-filter:blur(6px);
-  border:1px solid rgba(255,255,255,.14); }
+.game-btn svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2;
+  stroke-linecap:round; stroke-linejoin:round; }
