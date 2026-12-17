@@ -585,7 +585,13 @@ function sendFile(res, filePath, { immutable = false } = {}) {
   const type = MIME[extname(filePath).toLowerCase()] || "application/octet-stream";
   baseHeaders(res);
   res.setHeader("Content-Type", type);
-  if (immutable) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  if (immutable) {
+    // The runtime is deployed as a versioned set of files, but the URLs stay
+    // stable. Caching those URLs as immutable can permanently leave a browser
+    // with old controller/WASM/transport files after a proxy upgrade, causing
+    // mixed engine versions and failures to load every proxied site.
+    res.setHeader("Cache-Control", "no-cache");
+  }
   createReadStream(filePath).pipe(res);
 }
 
