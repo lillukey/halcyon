@@ -444,7 +444,10 @@
         <div id="acct-user-hist-wrap" hidden style="margin-top:18px;padding-top:14px;border-top:1px solid var(--stroke-soft)">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
             <h4 id="acct-user-hist-title" style="margin:0">BROWSING HISTORY</h4>
-            <button class="acct-btn-ghost" id="acct-user-hist-close" type="button" style="padding:4px 10px;font-size:12px">Close</button>
+            <div style="display:flex;gap:6px">
+              <button class="acct-delete" id="acct-user-hist-clear" type="button" style="padding:4px 10px;font-size:12px">Clear</button>
+              <button class="acct-btn-ghost" id="acct-user-hist-close" type="button" style="padding:4px 10px;font-size:12px">Close</button>
+            </div>
           </div>
           <div class="acct-admin-table-wrap">
             <table class="acct-admin-table">
@@ -589,9 +592,14 @@
     const title = $("#acct-user-hist-title", host);
     const tbody = $("#acct-user-hist-body", host);
     const closeBtn = $("#acct-user-hist-close", host);
+    const clearBtn = $("#acct-user-hist-clear", host);
     if (!wrap || !tbody) return;
-
     closeBtn.onclick = () => { wrap.hidden = true; };
+    clearBtn.onclick = async () => {
+      if (!confirm(`Clear all saved history for ${username}?`)) return;
+      await api("admin/activity?user=" + encodeURIComponent(username), { method: "DELETE" });
+      tbody.innerHTML = `<tr><td colspan="2">No activity recorded yet.</td></tr>`;
+    };
     title.textContent = `${String(username || "").toUpperCase()} — BROWSING HISTORY`;
     tbody.innerHTML = `<tr><td colspan="2">Loading…</td></tr>`;
     wrap.hidden = false;
