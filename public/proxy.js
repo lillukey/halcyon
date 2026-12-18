@@ -9,7 +9,7 @@
   // sub-path. (The SW learns the prefix from the client at init, so setting
   // config.prefix here is enough; see sw.js for the matching importScripts path.)
   const BASE = (self.HALCYON_BASE || "").replace(/\/+$/, "");
-  const FASTWISP_WISP_URL = "wss://fastwisp.onrender.com/";
+  const FASTWISP_WISP_URL = "wss://fastwisp.onrender.com/wisp/";
   const RUNTIME = {
     sw: BASE + "/sw.js",
     scramjet: BASE + "/scram/scramjet.js",
