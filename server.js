@@ -944,8 +944,8 @@ const server = http.createServer(async (req, res) => {
 
       const cookie = String(req.headers.cookie || "");
       let sessionMaterial = null;
-      const sessionCookie = cookie.match(/(?:^|;\\s*)halcyon_sess=([^;]+)/);
-      const passphraseCookie = cookie.match(/(?:^|;\\s*)halcyon_auth=([a-f0-9]{64})/);
+      const sessionCookie = cookie.match(/(?:^|;\s*)halcyon_sess=([^;]+)/);
+      const passphraseCookie = cookie.match(/(?:^|;\s*)halcyon_auth=([a-f0-9]{64})/);
       if (sessionCookie) {
         try { sessionMaterial = decodeURIComponent(sessionCookie[1]); } catch {}
       } else if (passphraseCookie) {
