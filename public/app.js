@@ -821,15 +821,33 @@
   document.addEventListener("fullscreenchange", syncProxyFullscreen);
   document.addEventListener("webkitfullscreenchange", syncProxyFullscreen);
 
-  // The transparent 48px strip above the iframe catches pointer movement
-  // before it is swallowed by the embedded page.
-  document.addEventListener("pointermove", (event) => {
-    if (!appShell.classList.contains("proxy-fullscreen")) return;
-    if (event.clientY <= 80) {
+  // Use an actual overlay element: pointer events inside the proxied iframe
+  // do not bubble to this document, so document-level pointermove cannot hide
+  // the toolbar reliably.
+  const fullscreenHoverZone = document.createElement("div");
+  fullscreenHoverZone.className = "fullscreen-hover-zone";
+  fullscreenHoverZone.setAttribute("aria-hidden", "true");
+  proxyView.appendChild(fullscreenHoverZone);
+
+  const hideFullscreenToolbar = () => appShell.classList.remove("proxy-toolbar-visible");
+  fullscreenHoverZone.addEventListener("pointerenter", () => {
+    if (appShell.classList.contains("proxy-fullscreen")) {
       appShell.classList.add("proxy-toolbar-visible");
-    } else if (!proxyTopbar.matches(":hover")) {
-      appShell.classList.remove("proxy-toolbar-visible");
     }
+  });
+  fullscreenHoverZone.addEventListener("pointerleave", (event) => {
+    if (event.relatedTarget && proxyTopbar.contains(event.relatedTarget)) return;
+    // Let the slide animation reach the pointer if it is moving down onto the
+    // toolbar; otherwise hide it once neither the zone nor toolbar is hovered.
+    window.setTimeout(() => {
+      if (!fullscreenHoverZone.matches(":hover") && !proxyTopbar.matches(":hover")) {
+        hideFullscreenToolbar();
+      }
+    }, 250);
+  });
+  proxyTopbar.addEventListener("pointerleave", (event) => {
+    if (event.relatedTarget && fullscreenHoverZone.contains(event.relatedTarget)) return;
+    hideFullscreenToolbar();
   });
   syncProxyFullscreen();
 
