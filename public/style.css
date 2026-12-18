@@ -752,7 +752,7 @@ kbd {
   top: 0;
   left: 0;
   right: 0;
-  height: 48px;
+  height: 80px;
   z-index: 19;
   background: transparent;
   pointer-events: auto;
