@@ -5,7 +5,7 @@
 //   [🎲 button] → the link dispenser: members tap a button in a dedicated channel
 //                  and privately get ONE random, currently-live mirror (not the
 //                  whole list). Posted with the staff /dispenser command.
-//   /check <url> → which network content checks block/clear a link, via the Filter Fleet
+//   /check <url> → which network content checks block/clear a link, via the Fleet
 //                  (public reply; runs the full 13-checker fleet)
 //   /byod add    → a verified member turns a domain THEY own into a Halcyon mirror
 //   (staff — ManageGuild)
@@ -107,7 +107,7 @@ const GATE_URL =
   process.env.HALCYON_GATE_URL ||
   (() => { try { return new URL(LINKS_URL).origin; } catch { return ""; } })();
 // --- Filter Fleet /check ---
-// /check <url> queries the user's own filter-checker fleet (the Filter Fleet API)
+// /check <url> queries the user's own checker fleet (the Fleet API)
 // and shows which network content checks block vs clear the domain — the in-house
 // of running Solar's `/check all`. The fleet is keyed + quota-limited, so the key
 // lives here server-side (never exposed to members) and should be a DEDICATED fleet
@@ -413,7 +413,7 @@ async function checkLink(raw) {
   return `✅ **${host}** is online and should **work through Halcyon**. Open a mirror from **/links**, log in, and paste the link into the address bar.`;
 }
 
-// ---- /check: query the Filter Fleet for a domain's filter verdicts -----------
+// ---- /check: query the Fleet for a domain's verdicts -----------
 // Per-user throttle: a short cooldown + an hourly cap, independent of BYOD.
 const checkRl = new Map(); // userId -> [timestamps ms]
 function checkRate(userId) {
@@ -483,10 +483,10 @@ function fleetEmbed(domain, data) {
     n === 0
       ? "### ⚠️ No verdict available"
       : blocked.length === 0
-      ? `### 🟢 Clears all ${n} filters`
+      ? `### 🟢 Clears all ${n} problems`
       : clears.length === 0
-      ? `### 🔴 Blocked on all ${n} filters`
-      : `### 🟡 Clears ${clears.length} of ${n} filters`;
+      ? `### 🔴 Blocked on all ${n} problems`
+      : `### 🟡 Clears ${clears.length} of ${n} problems`;
 
   // At-a-glance ratio bar: one square per checker, in the fleet's order.
   const square = (r) => (!r.ok ? "🟨" : r.blocked ? "🟥" : "🟩");
@@ -720,7 +720,7 @@ async function postHeartbeat() {
     "## 💓 Halcyon weekly check-in\n" +
     statusLine + "\n" +
     memberLine +
-    "🛡️ gate and filters running clean\n\n" +
+    "🛡️ gate and check running clean\n\n" +
     `blocked somewhere new this week? you've got ${total || "your"} backups in \`/links\`. ` +
     "found a dead link or got an idea? drop it in suggestions and we'll jump on it 🙏" +
     (ping ? `\n${ping}` : "");
@@ -989,7 +989,7 @@ function buildLinksPage(allMirrors, page, filterQuery = "") {
 // --- link dispenser ----------------------------------------------------------
 // A dedicated channel holds one persistent "Get a working link" button (posted by
 // staff with /dispenser). Clicking it hands the member ONE random, currently-live
-// mirror, privately (ephemeral). Blocked on their filter? Click again for another.
+// mirror, privately (ephemeral). Blocked? Click again for another.
 // This replaces dumping the whole list: links stay gated behind the button, and a
 // scraper only ever sees one at a time.
 function shuffle(a) {
