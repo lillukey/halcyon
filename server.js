@@ -121,19 +121,25 @@ function clientIp(req) {
     default: return lastHop; // "xff-last"
   }
 }
-function makeLimiter(max, windowMs) {
-  const hits = new Map(); // ip -> { n, reset }
-  const timer = setInterval(() => {
-    const now = Date.now();
+function makeLimiter(max, windowMs, maxKeys = 50_000) {
+  const hits = new Map(); // ip -> { n, reset }; bounded to prevent key-flood memory growth
+  const pruneExpired = (now) => {
     for (const [ip, v] of hits) if (v.reset <= now) hits.delete(ip);
-  }, windowMs);
+  };
+  const timer = setInterval(() => pruneExpired(Date.now()), windowMs);
   timer.unref && timer.unref();
   return (ip) => {
     const now = Date.now();
-    let v = hits.get(ip);
+    const key = String(ip || "?").slice(0, 128);
+    let v = hits.get(key);
     if (!v || v.reset <= now) {
+      if (!v && hits.size >= maxKeys) {
+        pruneExpired(now);
+        // Fail closed rather than evict live counters and let callers reset limits.
+        if (hits.size >= maxKeys) return false;
+      }
       v = { n: 0, reset: now + windowMs };
-      hits.set(ip, v);
+      hits.set(key, v);
     }
     v.n++;
     return v.n <= max;
@@ -143,10 +149,12 @@ const num = (env, d) => {
   const n = parseInt(process.env[env], 10);
   return Number.isFinite(n) && n > 0 ? n : d;
 };
-const httpLimiter = makeLimiter(num("HALCYON_RL_HTTP", 600), 60_000); // req/min/IP
-const loginLimiter = makeLimiter(num("HALCYON_RL_LOGIN", 20), 60_000); // strict
-const wispLimiter = makeLimiter(num("HALCYON_RL_WISP", 300), 60_000); // upgrades/min/IP
+const MAX_RATE_LIMITER_KEYS = num("HALCYON_RL_MAX_KEYS", 50_000);
+const httpLimiter = makeLimiter(num("HALCYON_RL_HTTP", 600), 60_000, MAX_RATE_LIMITER_KEYS); // req/min/IP
+const loginLimiter = makeLimiter(num("HALCYON_RL_LOGIN", 20), 60_000, MAX_RATE_LIMITER_KEYS); // strict
+const wispLimiter = makeLimiter(num("HALCYON_RL_WISP", 300), 60_000, MAX_RATE_LIMITER_KEYS); // upgrades/min/IP
 const MAX_WISP_CONCURRENT = num("HALCYON_MAX_CONN", 128); // concurrent tunnels/IP
+const MAX_WISP_TOTAL = num("HALCYON_MAX_CONN_TOTAL", 2048); // global active tunnels
 const wispConns = new Map(); // ip -> live connection count
 const wispSockets = new Set();
 let shutdownTimer;
@@ -174,7 +182,11 @@ const SESSION_TTL_MS = num("HALCYON_SESSION_TTL_H", 168) * 3_600_000; // default
 // Accounts & profiles (Firestore-backed, backend-mediated). Disabled unless a
 // service account is configured (HALCYON_FS_PROJECT + HALCYON_FS_SA_FILE/_JSON);
 // when off, /h/acct/* answers 503 and the rest of the proxy is unaffected.
-const accounts = createAccounts({ sessionSecret: SESSION_SECRET, loginLimiter });
+const accounts = createAccounts({
+  sessionSecret: SESSION_SECRET,
+  loginLimiter,
+  isOriginAllowed: requestOriginAllowed,
+});
 // The gate is "on" if EITHER the legacy passphrase or the PoW gate is enabled.
 const GATE_ON = Boolean(AUTH_TOKEN) || POW_ON;
 
@@ -209,6 +221,37 @@ function allowedDomain(host) {
     }
   }
   return _domCache.set.has(host);
+}
+
+// Exact frontend origins for cross-origin mirrors not listed in domains.txt.
+// Set HALCYON_ALLOWED_ORIGINS to comma-separated serialized HTTPS origins.
+const EXTRA_ALLOWED_ORIGINS = new Set(
+  (process.env.HALCYON_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((value) => {
+      try { return new URL(value.trim()).origin.toLowerCase(); } catch { return ""; }
+    })
+    .filter(Boolean)
+);
+
+function requestOriginAllowed(req, { requireOrigin = false } = {}) {
+  const raw = req.headers.origin;
+  if (!raw) return !requireOrigin;
+  let origin;
+  try { origin = new URL(raw); } catch { return false; }
+  if (raw !== origin.origin || origin.username || origin.password) return false;
+
+  const hostname = origin.hostname.toLowerCase();
+  const localHttp = origin.protocol === "http:" &&
+    (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]");
+  if (origin.protocol !== "https:" && !localHttp) return false;
+
+  // Direct same-origin app host, explicit frontend origin, or operator-listed
+  // mirror hostname. HALCYON_DOMAINS=* deliberately permits all hostnames.
+  const requestHost = String(req.headers.host || "").toLowerCase();
+  if (origin.host.toLowerCase() === requestHost) return true;
+  if (EXTRA_ALLOWED_ORIGINS.has(origin.origin.toLowerCase())) return true;
+  return allowedDomain(hostname);
 }
 
 // ---- Resolve the scramjet runtime files out of node_modules ---------------
@@ -634,6 +677,7 @@ function makeChallenge() {
   return { salt, challenge, max: POW_DIFFICULTY, token: `${payload}.${sig}` };
 }
 const usedChallenges = new Map(); // token -> exp (one-time use; evicted on expiry)
+const MAX_USED_CHALLENGES = 5_000;
 function verifyPow(token, number) {
   if (!token || typeof token !== "string") return false;
   const parts = token.split(".");
@@ -648,11 +692,13 @@ function verifyPow(token, number) {
   if (!(Number(exp) > Date.now())) return false; //                    expired
   if (usedChallenges.has(token)) return false; //                      replay
   if (!Number.isInteger(number) || powSha(salt + String(number)) !== challenge) return false;
-  usedChallenges.set(token, Number(exp));
-  if (usedChallenges.size > 5000) {
+  if (usedChallenges.size >= MAX_USED_CHALLENGES) {
     const now = Date.now();
     for (const [k, e] of usedChallenges) if (e <= now) usedChallenges.delete(k);
+    // Keep unexpired replay records; temporarily reject additional solves at capacity.
+    if (usedChallenges.size >= MAX_USED_CHALLENGES) return false;
   }
+  usedChallenges.set(token, Number(exp));
   return true;
 }
 
@@ -884,10 +930,17 @@ const server = http.createServer(async (req, res) => {
     // solution and mints the session — a cookie (same-origin) + a token in the
     // JSON body (for the ?t= cross-origin tunnel). ----
     if (path === "/challenge" || path === "/auth") {
-      res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
-      res.setHeader("Vary", "Origin");
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      const origin = req.headers.origin;
+      if (origin && !requestOriginAllowed(req)) {
+        res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end("Origin not allowed");
+      }
+      if (origin) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+        res.setHeader("Vary", "Origin");
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      }
       if (req.method === "OPTIONS") {
         res.writeHead(204);
         return res.end();
@@ -1096,6 +1149,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Bound incomplete HTTP requests without limiting upgraded WebSocket lifetimes.
+server.headersTimeout = 15_000;
+server.requestTimeout = 30_000;
+server.keepAliveTimeout = 5_000;
+
 // Wisp websocket upgrade — the tunnel the proxy rides on. Gated by the session
 // (passphrase cookie, Turnstile cookie, or ?t= token) so an exposed instance
 // can't be used as an anonymous relay.
@@ -1111,14 +1169,20 @@ server.on("upgrade", (req, socket, head) => {
   const SEGS = WISP_SEG === "wisp" ? "wisp" : "(?:wisp|" + WISP_SEG + ")";
   const tok = pathOnly.match(new RegExp("^/" + SEGS + "/([^/]+)/?$"));
   const pathToken = tok ? tok[1] : null;
-  const authed = isAuthed(req) || (pathToken ? verifySession(pathToken) : false);
-  if (GATE_ON && !authed) {
-    socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+  if (!(pathOnly.endsWith("/wisp/") || pathOnly.endsWith("/" + WISP_SEG + "/") || pathToken)) {
+    socket.end();
+    return;
+  }
+  // Browser WebSocket handshakes must originate from this app or a configured mirror.
+  if (!requestOriginAllowed(req, { requireOrigin: true })) {
+    socket.write("HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n");
     socket.destroy();
     return;
   }
-  if (!(pathOnly.endsWith("/wisp/") || pathOnly.endsWith("/" + WISP_SEG + "/") || pathToken)) {
-    socket.end();
+  const authed = isAuthed(req) || (pathToken ? verifySession(pathToken) : false);
+  if (GATE_ON && !authed) {
+    socket.write("HTTP/1.1 401 Unauthorized\\r\\n\\r\\n");
+    socket.destroy();
     return;
   }
   if (pathToken) req.url = "/wisp/"; // normalize the path for the wisp server
@@ -1127,6 +1191,11 @@ server.on("upgrade", (req, socket, head) => {
   const ip = clientIp(req);
   if (!wispLimiter(ip) || (wispConns.get(ip) || 0) >= MAX_WISP_CONCURRENT) {
     socket.write("HTTP/1.1 429 Too Many Requests\r\n\r\n");
+    socket.destroy();
+    return;
+  }
+  if (wispSockets.size >= MAX_WISP_TOTAL) {
+    socket.write("HTTP/1.1 503 Service Unavailable\\r\\nRetry-After: 5\\r\\nConnection: close\\r\\n\\r\\n");
     socket.destroy();
     return;
   }
