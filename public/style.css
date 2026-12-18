@@ -832,8 +832,13 @@ kbd {
 }
 .hist-item:hover { background: var(--glass-strong); border-color: var(--stroke); transform: translateY(-1px); }
 .hist-ico {
-  flex: none; width: 30px; height: 30px; border-radius: 9px;
-  display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff;
+  flex: none;
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  object-fit: contain;
+  background: transparent;
 }
 .hist-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .hist-title { font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
