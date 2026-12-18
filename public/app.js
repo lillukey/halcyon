@@ -136,7 +136,6 @@
       origin + "/favicon.ico",
       "https://www.google.com/s2/favicons?sz=64&domain_url=" +
         encodeURIComponent(origin + "/"),
-      "https://icons.duckduckgo.com/ip3/" + encodeURIComponent(hostname) + ".ico",
     ];
   }
 
@@ -1204,7 +1203,8 @@
   // Used by the tab-cloak setting. Normal site icons use the same host-aware
   // candidate list as shortcuts, bookmarks, and history.
   function faviconFor(v) {
-    return faviconSourcesFor(v)[0] || DEFAULT_GLOBE_FAVICON;
+    const sources = faviconSourcesFor(v);
+    return sources[1] || sources[0] || DEFAULT_GLOBE_FAVICON;
   }
 
   function applyCloak() {
