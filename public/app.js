@@ -779,9 +779,11 @@
   const fullscreenIcon = fullscreenButton.querySelector("path");
   const enterFullscreenIcon = "M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3";
   const exitFullscreenIcon = "M4 8h4V4m8 0v4h4M8 20v-4H4m16 0h-4v4";
+  const proxyTopbar = proxyView.querySelector(".topbar");
   function syncProxyFullscreen() {
     const active = document.fullscreenElement === proxyView || document.webkitFullscreenElement === proxyView;
     appShell.classList.toggle("proxy-fullscreen", active);
+    if (!active) appShell.classList.remove("proxy-toolbar-visible");
     fullscreenIcon.setAttribute("d", active ? exitFullscreenIcon : enterFullscreenIcon);
     fullscreenButton.setAttribute("aria-pressed", String(active));
     fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
@@ -809,6 +811,16 @@
   });
   document.addEventListener("fullscreenchange", syncProxyFullscreen);
   document.addEventListener("webkitfullscreenchange", syncProxyFullscreen);
+
+  // Reveal the browser toolbar when the pointer reaches the top edge.
+  document.addEventListener("pointermove", (event) => {
+    if (!appShell.classList.contains("proxy-fullscreen")) return;
+    if (event.clientY <= 14) {
+      appShell.classList.add("proxy-toolbar-visible");
+    } else if (!proxyTopbar.matches(":hover")) {
+      appShell.classList.remove("proxy-toolbar-visible");
+    }
+  });
   syncProxyFullscreen();
 
   // ---- Bookmarks & History (localStorage; never leaves this browser) --------
