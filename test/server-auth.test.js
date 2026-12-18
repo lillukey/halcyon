@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer as createNetServer } from "node:net";
+import { createConnection, createServer as createNetServer } from "node:net";
+import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -64,6 +65,7 @@ after(async () => {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   child.kill("SIGTERM");
   await once(child, "exit");
+  assert.equal(child.exitCode, 0, `Test server did not shut down cleanly:\n${output}`);
 });
 
 test("password gate handles oversized requests, authenticates, and throttles attempts", async () => {
@@ -116,4 +118,52 @@ test("password gate handles oversized requests, authenticates, and throttles att
   });
   assert.equal(throttled.status, 429);
   assert.equal(throttled.headers.get("retry-after"), "60");
+});
+
+test("health endpoint reports status without requiring authentication", async () => {
+  const response = await fetch(`${baseUrl}/healthz`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(await response.text(), "ok\n");
+});
+
+test("Wisp websocket endpoint upgrades after the Wisp dependency update", async () => {
+  const port = Number(new URL(baseUrl).port);
+  const authToken = createHash("sha256")
+    .update(PASSWORD + "::halcyon-auth")
+    .digest("hex");
+  const socket = createConnection(port, "127.0.0.1");
+
+  const response = await new Promise((resolve, reject) => {
+    let data = "";
+    const timer = setTimeout(() => {
+      socket.destroy();
+      reject(new Error("Wisp websocket upgrade timed out"));
+    }, 5000);
+    socket.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    socket.on("data", (chunk) => {
+      data += chunk.toString("latin1");
+      if (data.includes("\r\n\r\n")) {
+        clearTimeout(timer);
+        socket.destroy();
+        resolve(data);
+      }
+    });
+    socket.once("connect", () => {
+      socket.write(
+        "GET /wisp/ HTTP/1.1\r\n" +
+          `Host: 127.0.0.1:${port}\r\n` +
+          "Connection: Upgrade\r\n" +
+          "Upgrade: websocket\r\n" +
+          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
+          "Sec-WebSocket-Version: 13\r\n" +
+          `Cookie: halcyon_auth=${authToken}\r\n\r\n`
+      );
+    });
+  });
+
+  assert.match(response, /^HTTP\/1\.1 101 Switching Protocols/m);
 });

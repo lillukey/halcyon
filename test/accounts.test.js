@@ -274,3 +274,43 @@ test("public profile lookup is private by default and excludes account secrets w
     }
   }
 });
+
+test("account upstream requests time out and return an explicit server error", async () => {
+  const originalEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+
+  try {
+    process.env.HALCYON_FS_PROJECT = "halcyon-test";
+    process.env.HALCYON_FS_SA_JSON = JSON.stringify({
+      client_email: "test@example.invalid",
+      private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+    });
+    delete process.env.HALCYON_FS_SA_FILE;
+    process.env.HALCYON_PUBLIC_PROFILES = "true";
+    globalThis.fetch = async (_url, { signal }) =>
+      new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+
+    const accounts = createAccounts({
+      sessionSecret: "test-only-secret",
+      upstreamTimeoutMs: 20,
+    });
+    const res = makeResponse();
+    await accounts.handle(
+      makeRequest("GET", "/h/acct/u/alice"),
+      res,
+      { ip: "127.0.0.1", secure: false }
+    );
+
+    assert.equal(res.statusCode, 500);
+    assert.deepEqual(JSON.parse(res.body), { ok: false, error: "server error" });
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(originalEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});

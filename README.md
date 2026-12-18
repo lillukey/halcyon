@@ -106,6 +106,8 @@ npm install
 npm start          # → http://localhost:8090 (binds 127.0.0.1)
 ```
 
+`GET /healthz` returns `200 ok` for deployment health checks.
+
 Environment:
 
 - `PORT` / `HOST` — where it listens. **Defaults to `127.0.0.1`** (local only). Set

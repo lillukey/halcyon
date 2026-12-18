@@ -374,6 +374,12 @@
         <!-- PROXY VIEW -->
         <section class="view proxy" data-view="proxy">
           <div class="topbar">
+            <button class="tb-btn" id="tb-bookmarks" type="button" title="Bookmarks" aria-label="Bookmarks" aria-expanded="false" aria-controls="tb-bookmarks-menu"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4zM9 8h6M9 11h6"/></svg></button>
+            <div class="bookmarks-menu" id="tb-bookmarks-menu" hidden>
+              <div class="bookmarks-menu-title">Bookmarks</div>
+              <div class="bookmarks-menu-list" id="tb-bookmarks-list"></div>
+              <p class="bookmarks-menu-empty" id="tb-bookmarks-empty" hidden>No saved bookmarks yet.</p>
+            </div>
             <button class="tb-btn" id="tb-back" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
             <button class="tb-btn" id="tb-forward" title="Forward"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
             <button class="tb-btn" id="tb-reload" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2 6m2 2v-5h-5"/></svg></button>

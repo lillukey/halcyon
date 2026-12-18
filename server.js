@@ -148,6 +148,9 @@ const loginLimiter = makeLimiter(num("HALCYON_RL_LOGIN", 20), 60_000); // strict
 const wispLimiter = makeLimiter(num("HALCYON_RL_WISP", 300), 60_000); // upgrades/min/IP
 const MAX_WISP_CONCURRENT = num("HALCYON_MAX_CONN", 128); // concurrent tunnels/IP
 const wispConns = new Map(); // ip -> live connection count
+const wispSockets = new Set();
+let shutdownTimer;
+let shuttingDown = false;
 
 // ---- Proof-of-work gate ---------------------------------------------------
 // Instead of a passphrase or a third-party CAPTCHA (whose hostname allowlists
@@ -852,6 +855,14 @@ const server = http.createServer(async (req, res) => {
       return res.end(ok ? "ok" : "no");
     }
 
+    if (req.method === "GET" && path === "/healthz") {
+      res.writeHead(200, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      return res.end("ok\n");
+    }
+
     const ip = clientIp(req);
 
     // General per-IP request ceiling (stops runaway scripts; generous for NATs).
@@ -1120,13 +1131,40 @@ server.on("upgrade", (req, socket, head) => {
     return;
   }
   wispConns.set(ip, (wispConns.get(ip) || 0) + 1);
+  wispSockets.add(socket);
   socket.on("close", () => {
+    wispSockets.delete(socket);
     const n = (wispConns.get(ip) || 1) - 1;
     if (n <= 0) wispConns.delete(ip);
     else wispConns.set(ip, n);
+    if (shuttingDown && wispSockets.size === 0 && shutdownTimer) {
+      clearTimeout(shutdownTimer);
+      shutdownTimer = undefined;
+    }
   });
   wisp.routeRequest(req, socket, head);
 });
+
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n  ${signal} received; stopping new requests.`);
+  server.close((err) => {
+    if (err) {
+      process.exitCode = 1;
+      console.error("  HTTP server shutdown failed:", err);
+    }
+  });
+  if (wispSockets.size > 0) {
+    shutdownTimer = setTimeout(() => {
+      console.warn(`  Closing ${wispSockets.size} remaining Wisp connection(s).`);
+      for (const socket of wispSockets) socket.destroy();
+    }, 15_000);
+  }
+}
+
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => shutdown("SIGINT"));
 
 server.listen(PORT, HOST, () => {
   console.log(`\n  Halcyon → http://localhost:${PORT}  (bound to ${HOST})`);

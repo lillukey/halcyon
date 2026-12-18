@@ -5,9 +5,9 @@ FROM node:22-slim
 WORKDIR /app
 
 # Install deps first for layer caching. The Scramjet/controller tarball URLs in
-# package.json are fetched here, so the builder needs network (Fly provides it).
+# package.json are fetched here, so the builder needs network.
 COPY package.json package-lock.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+RUN npm ci --omit=dev --no-audit --no-fund
 
 # App source (node_modules, .git, etc. excluded via .dockerignore).
 COPY . .

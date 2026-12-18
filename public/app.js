@@ -776,8 +776,13 @@
   });
   const proxyView = $(".view.proxy");
   const fullscreenButton = $("#tb-fullscreen");
+  const fullscreenIcon = fullscreenButton.querySelector("path");
+  const enterFullscreenIcon = "M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3";
+  const exitFullscreenIcon = "M4 8h4V4m8 0v4h4M8 20v-4H4m16 0h-4v4";
   function syncProxyFullscreen() {
     const active = document.fullscreenElement === proxyView || document.webkitFullscreenElement === proxyView;
+    appShell.classList.toggle("proxy-fullscreen", active);
+    fullscreenIcon.setAttribute("d", active ? exitFullscreenIcon : enterFullscreenIcon);
     fullscreenButton.setAttribute("aria-pressed", String(active));
     fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
     fullscreenButton.title = active ? "Exit fullscreen" : "Fullscreen";
@@ -843,10 +848,21 @@
   const bmRow = $("#bookmarks");
   const bmLabel = $("#bookmarks-label");
   const starBtn = $("#tb-bookmark");
+  const bookmarksButton = $("#tb-bookmarks");
+  const bookmarksMenu = $("#tb-bookmarks-menu");
+  const bookmarksMenuList = $("#tb-bookmarks-list");
+  const bookmarksMenuEmpty = $("#tb-bookmarks-empty");
+
+  function closeBookmarksMenu() {
+    bookmarksMenu.hidden = true;
+    bookmarksButton.setAttribute("aria-expanded", "false");
+  }
 
   function renderBookmarks() {
     const list = Bookmarks.all();
     bmLabel.hidden = bmRow.hidden = list.length === 0;
+    bookmarksMenuList.replaceChildren();
+    bookmarksMenuEmpty.hidden = list.length > 0;
     bmRow.innerHTML = "";
     for (const b of list) {
       const el = document.createElement("button");
@@ -865,8 +881,50 @@
       el.append(ico, name, x);
       el.addEventListener("click", () => launch(b.url));
       bmRow.appendChild(el);
+
+      const item = document.createElement("div");
+      item.className = "bookmarks-menu-item";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "bookmarks-menu-open";
+      open.title = b.url;
+      const menuIcon = document.createElement("span");
+      menuIcon.className = "ico";
+      menuIcon.style.background = avatarColor(b.url);
+      menuIcon.textContent = avatarLetter(b.url);
+      const menuTitle = document.createElement("span");
+      menuTitle.className = "bookmarks-menu-label";
+      menuTitle.textContent = b.title || hostLabel(b.url);
+      open.append(menuIcon, menuTitle);
+      open.addEventListener("click", () => {
+        closeBookmarksMenu();
+        launch(b.url);
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "bookmarks-menu-remove";
+      remove.textContent = "×";
+      remove.title = "Remove bookmark";
+      remove.setAttribute("aria-label", `Remove ${b.title || hostLabel(b.url)}`);
+      remove.addEventListener("click", () => {
+        Bookmarks.remove(b.url);
+        renderBookmarks();
+      });
+      item.append(open, remove);
+      bookmarksMenuList.appendChild(item);
     }
   }
+
+  bookmarksButton.addEventListener("click", () => {
+    const expanded = bookmarksButton.getAttribute("aria-expanded") === "true";
+    bookmarksMenu.hidden = expanded;
+    bookmarksButton.setAttribute("aria-expanded", String(!expanded));
+  });
+  document.addEventListener("click", (event) => {
+    if (!bookmarksMenu.contains(event.target) && !bookmarksButton.contains(event.target)) {
+      closeBookmarksMenu();
+    }
+  });
 
   const activeTab = () => Halcyon.tabsState().tabs.find((t) => t.active) || null;
   const activeHttpUrl = () => {
