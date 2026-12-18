@@ -93,7 +93,7 @@ Object.assign(wisp.options, {
 
 // ---- Per-IP rate limiting + connection caps -------------------------------
 // The real client IP comes from Cloudflare / Fly headers when fronted, else the
-// socket. NOTE: shared NATs (a whole school behind one IP) are the target
+// socket. NOTE: shared NATs (a whole network behind one IP) are the target
 // audience, so ceilings are deliberately generous — they stop a runaway
 // script/abuser, not a classroom. Login is the exception (brute-force).
 // The client IP for per-IP rate limits + connection caps. SECURITY: CF-Connecting-IP,

@@ -24,7 +24,7 @@ Server IP: **40.160.144.225** · CNAME target: **vps-aef380a6.vps.ovh.us**
 ```
 🌐 **Bring Your Own Domain**
 
-Got a domain that isn't blocked at your school? Point it at Halcyon and it becomes
+Got a domain that is reachable on your network? Point it at Halcyon and it becomes
 your own private working link. Here's how:
 
 **1. Get a domain**

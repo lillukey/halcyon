@@ -21,7 +21,7 @@ channel with an "All systems operational / N of M healthy" summary and a
 The health check is a real one, not a bare ping: it requests each mirror like a
 browser (`/` → `/login`) and only counts it **up** if it gets back the actual
 Halcyon passphrase page. A Caddy `502`, a parked domain, a cert error, or a
-school-filter block page all answer with *something*, so a plain ping would show
+network content-check page and other destinations all answer with *something*, so a plain ping would show
 them green — here they're classified **degraded** (reachable, but not serving
 Halcyon) or **down** (unreachable), and never counted as healthy.
 

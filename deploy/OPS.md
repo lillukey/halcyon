@@ -160,7 +160,7 @@ Links are served from the **gate's KV**, read live (no redeploy). The hub
     -d '{"op":"add","link":{"url":"https://…/index.html","host":"…","filters":["Linewize","iBoss"]}}'
   ```
 
-- `filters` = the list of school filters a link is confirmed to beat (shown by
+- `filters` = the list of network content checks a link is confirmed to clear (shown by
   `/links` and used by its filter-search). Determine coverage with Filter Fleet
   (`/check`), and only tag **Linewize** once the front is genuinely relay-backed.
 

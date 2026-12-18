@@ -2,8 +2,8 @@
 
 A tiny Cloudflare Worker that makes the links page **members-only**: a visitor has
 to log in with Discord and be a **verified member** of the Halcyon server before
-any links are shown. The links live in the Worker (not in a public file), so there
-is nothing to bypass by opening a URL directly.
+any links are shown. The links live in the Worker (not in a public file), so they
+cannot be discovered by opening a URL directly.
 
 ```
 Landing (Log in with Discord)  →  Discord approves  →  /callback (holds the secret)

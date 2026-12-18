@@ -256,7 +256,7 @@ message**, and for spam also **Send alert to `#mod-log`** + optional timeout):
 2️⃣ Click **Verify** in **#verify** to unlock the server
 3️⃣ Grab the current working links in **#get-links**
 
-Blocked at school? We keep multiple mirror domains — if one dies, another works.
+Access unavailable? We keep multiple mirror domains — if one dies, another works.
 Links are shared **here only**, so tell a friend to join, not to share the link.
 ```
 
@@ -268,7 +268,7 @@ Links are shared **here only**, so tell a friend to join, not to share the link.
 3. No advertising or DM spam. No invite links (staff only).
 4. Don't publicly repost our domains outside this server — that's how they get
    blocked. Share the **invite**, not the links.
-5. Halcyon is for bypassing web filters, not for anything illegal. No hacking,
+5. Halcyon provides mirror access to web services, not anything illegal. No hacking,
    fraud, doxxing, or malware talk.
 6. Use the right channels: bugs → #bug-reports, ideas → #suggestions,
    blocked domain → #domain-requests.
@@ -289,7 +289,7 @@ the **Member** role and access the rest of the server, including **#get-links**.
 ```
 🔗 **Working Halcyon links** — always use the freshest one below.
 Run **/links** anytime for the current list + the access passphrase.
-If a link is blocked at your school, try another — that's what the mirrors are for.
+If a link is unavailable on your network, try another — that's what the mirrors are for.
 Report a dead/blocked domain in **#domain-requests**.
 ```
 

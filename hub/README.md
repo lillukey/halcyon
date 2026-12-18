@@ -22,7 +22,7 @@ always points at what's working.
   from the same folder and pings each mirror with a `no-cors` request: a mirror
   that answers (even the 401 gate) shows a **green dot**; one that times out or
   is blocked shows **red**. So the dots reflect reachability *from that visitor*
-  — exactly what a blocked-at-school user needs.
+  — exactly what a visitor on a restricted network needs.
 
 ## Where to host it
 

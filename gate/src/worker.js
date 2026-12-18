@@ -367,7 +367,7 @@ function linksPage(mirrors, env) {
   return shell(`
     <div class="orb"></div>
     <h1>Halcyon</h1>
-    <p>You're verified. Here are the current working links — if one is blocked at school, try another.</p>
+    <p>You're verified. Here are the current working links — if one is unavailable on your network, try another.</p>
     <div class="card">${rows}</div>
     <div class="row"><a class="small" href="/logout">Log out</a></div>
     <script>

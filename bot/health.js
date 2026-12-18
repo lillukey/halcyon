@@ -2,7 +2,7 @@
 // separate from Discord so it can be unit-tested without a bot token.
 //
 // The old check treated ANY HTTP response as "up", so a Caddy 502, a parked
-// domain, or a school-filter block page all showed green. A *healthy* Halcyon
+// domain, or a network content-check page all showed green. A *healthy* Halcyon
 // mirror instead answers GET / with 200 and a Halcyon page — the PoW gate, the
 // legacy passphrase login, or the app shell all carry `<title>Halcyon</title>`.
 // That one response proves the whole chain (DNS → valid cert → Caddy → the

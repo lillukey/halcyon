@@ -1,8 +1,9 @@
-# Deploying Halcyon as a public unblocker
+# Deploying Halcyon as a public mirror network
 
-The model: **one origin (one server/IP) + many domains pointing at it.** Filters
-block by *domain*, so when one link gets blocked you hand out another domain on
-the same box — no redeploy. Links are given out through your Discord.
+The model: **one origin (one server/IP) + many domains pointing at it.** Domain
+availability can vary across networks, so when one link becomes unavailable you
+hand out another domain on the same box — no redeploy. Links are given out through
+your Discord.
 
 This stack runs Halcyon behind **Caddy with on-demand TLS**, so adding a domain
 is just a DNS record + one line in `domains.txt` — Caddy issues the certificate

@@ -5,7 +5,7 @@
 //   [🎲 button] → the link dispenser: members tap a button in a dedicated channel
 //                  and privately get ONE random, currently-live mirror (not the
 //                  whole list). Posted with the staff /dispenser command.
-//   /check <url> → which school filters block/clear a link, via the Filter Fleet
+//   /check <url> → which network content checks block/clear a link, via the Filter Fleet
 //                  (public reply; runs the full 13-checker fleet)
 //   /byod add    → a verified member turns a domain THEY own into a Halcyon mirror
 //   (staff — ManageGuild)
@@ -90,7 +90,7 @@ let heartbeatLastDate = null; // "YYYY-MM-DD" (UTC) of the last fire, persisted
 const DISPENSE_WEEKLY_LIMIT = Number(process.env.HALCYON_DISPENSE_WEEKLY || 3); // base, no role
 const DISPENSE_BOOSTER_LIMIT = Number(process.env.HALCYON_DISPENSE_BOOSTER || 8); // server boosters
 const DISPENSE_FILE = process.env.HALCYON_DISPENSE_FILE || "/data/state/dispense.json";
-const STAFF_UNLIMITED = (process.env.HALCYON_STAFF_UNLIMITED || "1") !== "0"; // staff bypass the cap
+const STAFF_UNLIMITED = (process.env.HALCYON_STAFF_UNLIMITED || "1") !== "0"; // staff are exempt from the cap
 // Invite-reward tiers: "RoleName:weeklyLimit" pairs. Role names resolved to IDs on
 // ready. Climbing tiers (more invites) = more weekly links.
 const DISPENSE_TIERS = (process.env.HALCYON_DISPENSE_TIERS || "Recruiter:5,Connector:8,Ambassador:12,Booster:8")
@@ -108,7 +108,7 @@ const GATE_URL =
   (() => { try { return new URL(LINKS_URL).origin; } catch { return ""; } })();
 // --- Filter Fleet /check ---
 // /check <url> queries the user's own filter-checker fleet (the Filter Fleet API)
-// and shows which school filters block vs clear the domain — the in-house version
+// and shows which network content checks block vs clear the domain — the in-house
 // of running Solar's `/check all`. The fleet is keyed + quota-limited, so the key
 // lives here server-side (never exposed to members) and should be a DEDICATED fleet
 // key so its usage is attributable and revocable on its own.
@@ -755,7 +755,7 @@ const commands = [
     .addStringOption((o) =>
       o
         .setName("filters")
-        .setDescription("Only show links that beat ALL of these filters (comma-separated, e.g. Linewize, iBoss)")
+        .setDescription("Only show links that clear ALL of these network checks (comma-separated, e.g. Linewize, iBoss)")
         .setRequired(false)
         .setAutocomplete(true)
     ),
@@ -766,13 +766,13 @@ const commands = [
     .addStringOption((o) =>
       o
         .setName("filters")
-        .setDescription("Only check links that beat ALL of these filters (comma-separated, e.g. Linewize, iBoss)")
+        .setDescription("Only check links that clear ALL of these network checks (comma-separated, e.g. Linewize, iBoss)")
         .setRequired(false)
         .setAutocomplete(true)
     ),
   new SlashCommandBuilder()
     .setName("check")
-    .setDescription("Check which school filters block or clear a link")
+    .setDescription("Check which network content checks block or clear a link")
     .addStringOption((o) =>
       o.setName("url").setDescription("A domain or link, e.g. cool-game.io").setRequired(true)
     ),
@@ -939,7 +939,7 @@ function buildLinksPage(allMirrors, page, filterQuery = "") {
   let desc;
   if (!total) {
     desc = terms.length
-      ? `_No links currently beat **${filterQuery.split(",").map((s) => s.trim()).filter(Boolean).join(" + ")}**._\nTry fewer filters, or \`/links\` with no filter to see them all.`
+      ? `_No links currently clear **${filterQuery.split(",").map((s) => s.trim()).filter(Boolean).join(" + ")}**._\nTry fewer checks, or \`/links\` with no filter to see them all.`
       : "_No links available right now — check back soon._";
   } else {
     desc = slice
@@ -1032,7 +1032,7 @@ function buildDispenserPanel() {
     .setDescription(
       "Press the button for a **working Halcyon link**, picked live right now — only you can see it.\n\n" +
         `🎟️ **${DISPENSE_WEEKLY_LIMIT} free links a week** — invite friends or boost the server for more.\n` +
-        "🔁 **Blocked at school?** Press again for a different one.\n" +
+        "🔁 **Unavailable on your network?** Press again for a different one.\n" +
         "✅ Every link is health-checked the moment you ask, so you won't get a dead one.\n" +
         "🔒 Keep links in the server — don't repost them publicly, or they get blocked faster."
     );
@@ -1048,7 +1048,7 @@ function buildDispenserPanel() {
 
 // --- dispenser weekly quota -------------------------------------------------
 // Per-member count of free links handed out this week, persisted to disk so it
-// survives bot restarts. Staff / boosters / invite-reward roles bypass it.
+// survives bot restarts. Staff / boosters / invite-reward roles are exempt.
 let dispenseCounts = null; // { [userId]: { week: "<Monday ISO date>", count: N } }
 async function loadDispenseCounts() {
   if (dispenseCounts) return dispenseCounts;

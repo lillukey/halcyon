@@ -1,6 +1,6 @@
 # Adding (or removing) a mirror domain
 
-When a domain gets blocked at a school, you swap in a new one that points at the
+When a domain becomes unavailable on a network, you swap in a new one that points at the
 **same server**. A new domain has to be registered in **three places**. Do them in
 order; the whole thing takes a couple of minutes and needs no downtime.
 
