@@ -41,22 +41,22 @@
 
   // ---- Shortcuts data ----
   const SITES = [
-    { name: "YouTube", url: "https://www.youtube.com", color: "#ff0033", label: "YT" },
-    { name: "Discord", url: "https://discord.com/app", color: "#5865f2", label: "D" },
-    { name: "Reddit", url: "https://www.reddit.com", color: "#ff4500", label: "R" },
-    { name: "TikTok", url: "https://www.tiktok.com", color: "#111", label: "T" },
-    { name: "Spotify", url: "https://open.spotify.com", color: "#1db954", label: "S" },
-    { name: "Twitch", url: "https://www.twitch.tv", color: "#9146ff", label: "Tv" },
-    { name: "GitHub", url: "https://github.com", color: "#24292e", label: "Gh" },
-    { name: "Wikipedia", url: "https://en.wikipedia.org", color: "#636466", label: "W" },
-    { name: "Google", url: "https://www.google.com", color: "#4285f4", label: "G" },
-    { name: "Gmail", url: "https://mail.google.com", color: "#ea4335", label: "M" },
-    { name: "Instagram", url: "https://www.instagram.com", color: "#e1306c", label: "Ig" },
-    { name: "X", url: "https://x.com", color: "#000", label: "X" },
-    { name: "Netflix", url: "https://www.netflix.com", color: "#e50914", label: "N" },
-    { name: "Amazon", url: "https://www.amazon.com", color: "#ff9900", label: "A" },
-    { name: "Pinterest", url: "https://www.pinterest.com", color: "#e60023", label: "P" },
-    { name: "SoundCloud", url: "https://soundcloud.com", color: "#ff5500", label: "Sc" },
+    { name: "YouTube", url: "https://www.youtube.com" },
+    { name: "Discord", url: "https://discord.com/app" },
+    { name: "Reddit", url: "https://www.reddit.com" },
+    { name: "TikTok", url: "https://www.tiktok.com" },
+    { name: "Spotify", url: "https://open.spotify.com" },
+    { name: "Twitch", url: "https://www.twitch.tv" },
+    { name: "GitHub", url: "https://github.com" },
+    { name: "Wikipedia", url: "https://en.wikipedia.org" },
+    { name: "Google", url: "https://www.google.com" },
+    { name: "Gmail", url: "https://mail.google.com" },
+    { name: "Instagram", url: "https://www.instagram.com" },
+    { name: "X", url: "https://x.com" },
+    { name: "Netflix", url: "https://www.netflix.com" },
+    { name: "Amazon", url: "https://www.amazon.com" },
+    { name: "Pinterest", url: "https://www.pinterest.com" },
+    { name: "SoundCloud", url: "https://soundcloud.com" },
   ];
   const QUICK = ["YouTube", "Discord", "Reddit", "TikTok", "Spotify", "GitHub"];
   const SHORTCUT_LIMIT = 12;
@@ -108,20 +108,26 @@
     el.addEventListener("click", () => show(el.dataset.nav))
   );
 
+  function faviconImage(url, className) {
+    const image = document.createElement("img");
+    image.className = className;
+    image.alt = "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.draggable = false;
+    image.src = faviconFor(url);
+    image.addEventListener("error", () => {
+      image.src = "./assets/icon.svg";
+    }, { once: true });
+    return image;
+  }
+
   // ---- Render shortcuts ----
   const tile = (s, cls) => {
     const el = document.createElement("button");
     el.className = cls;
-    const site = SITES.find((candidate) => {
-      try { return new URL(candidate.url).href === s.url; } catch { return false; }
-    });
-    const color = s.color || (site && site.color) || "#1fd1a3";
-    const label = s.label || (site && site.label) || Array.from(s.name).slice(0, 2).join("").toUpperCase();
-    el.style.setProperty("--glow", color);
-    const icon = document.createElement("span");
-    icon.className = cls === "ql" ? "ico" : "tile";
-    icon.style.background = color;
-    icon.textContent = label;
+    const icon = faviconImage(s.url, cls === "ql" ? "ico" : "tile");
     if (cls === "ql") {
       el.append(icon, document.createTextNode(s.name));
     } else {
@@ -879,8 +885,6 @@
     },
     remove(url) { this.save(this.all().filter((b) => b.url !== url)); },
   };
-  const bmRow = $("#bookmarks");
-  const bmLabel = $("#bookmarks-label");
   const starBtn = $("#tb-bookmark");
   const bookmarksButton = $("#tb-bookmarks");
   const bookmarksMenu = $("#tb-bookmarks-menu");
@@ -894,38 +898,16 @@
 
   function renderBookmarks() {
     const list = Bookmarks.all();
-    bmLabel.hidden = bmRow.hidden = list.length === 0;
     bookmarksMenuList.replaceChildren();
     bookmarksMenuEmpty.hidden = list.length > 0;
-    bmRow.innerHTML = "";
     for (const b of list) {
-      const el = document.createElement("button");
-      el.className = "ql";
-      el.style.setProperty("--glow", avatarColor(b.url));
-      const ico = document.createElement("span");
-      ico.className = "ico";
-      ico.style.background = avatarColor(b.url);
-      ico.textContent = avatarLetter(b.url);
-      const name = document.createTextNode(b.title || hostLabel(b.url));
-      const x = document.createElement("span");
-      x.className = "bm-x";
-      x.innerHTML = "&times;";
-      x.title = "Remove bookmark";
-      x.addEventListener("click", (e) => { e.stopPropagation(); Bookmarks.remove(b.url); renderBookmarks(); });
-      el.append(ico, name, x);
-      el.addEventListener("click", () => launch(b.url));
-      bmRow.appendChild(el);
-
       const item = document.createElement("div");
       item.className = "bookmarks-menu-item";
       const open = document.createElement("button");
       open.type = "button";
       open.className = "bookmarks-menu-open";
       open.title = b.url;
-      const menuIcon = document.createElement("span");
-      menuIcon.className = "ico";
-      menuIcon.style.background = avatarColor(b.url);
-      menuIcon.textContent = avatarLetter(b.url);
+      const menuIcon = faviconImage(b.url, "ico");
       const menuTitle = document.createElement("span");
       menuTitle.className = "bookmarks-menu-label";
       menuTitle.textContent = b.title || hostLabel(b.url);
