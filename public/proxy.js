@@ -246,11 +246,31 @@
     return reg.active || navigator.serviceWorker.controller;
   }
 
-  function wispUrl() {
+  async function wispUrl() {
     const stored = localStorage.getItem("halcyon:wisp");
     if (stored) return stored;
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    return `${proto}//${location.host}/wisp/`;
+
+    // Ask the authenticated Halcyon backend for a short-lived Worker ticket.
+    // If the Worker has not been configured yet, retain the existing Render
+    // Wisp endpoint as a migration fallback.
+    try {
+      const response = await fetch(BASE + "/wisp-ticket", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error("ticket endpoint returned HTTP " + response.status);
+      const data = await response.json();
+      if (typeof data.url !== "string" || !data.url.startsWith("wss://")) {
+        throw new Error("ticket endpoint returned an invalid Wisp URL");
+      }
+      return data.url;
+    } catch (error) {
+      console.warn("[Halcyon] Cloudflare Wisp ticket unavailable; using the Render fallback.", error);
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      return `${proto}//${location.host}/wisp/`;
+    }
   }
 
   let controllerPromise = null;
@@ -331,7 +351,7 @@
       config.prefix = BASE + "/~/sj/";
 
       const transport = new window.LibcurlTransport.LibcurlClient({
-        wisp: wispUrl(),
+        wisp: await wispUrl(),
       });
 
       // Restore Accept-Language on egress. A service-worker proxy never sees a
