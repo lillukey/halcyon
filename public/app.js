@@ -825,7 +825,7 @@
   // before it is swallowed by the embedded page.
   document.addEventListener("pointermove", (event) => {
     if (!appShell.classList.contains("proxy-fullscreen")) return;
-    if (event.clientY <= 48) {
+    if (event.clientY <= 80) {
       appShell.classList.add("proxy-toolbar-visible");
     } else if (!proxyTopbar.matches(":hover")) {
       appShell.classList.remove("proxy-toolbar-visible");
