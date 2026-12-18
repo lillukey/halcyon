@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { createHash, createHmac, timingSafeEqual, randomBytes, randomInt } from "node:crypto";
 import { server as wisp, logging } from "@mercuryworkshop/wisp-js/server";
 import { createAccounts } from "./lib/accounts.js";
+import { createWispTicketUrl } from "./lib/wisp-ticket.js";
 
 const require = createRequire(import.meta.url);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -153,6 +154,8 @@ const MAX_RATE_LIMITER_KEYS = num("HALCYON_RL_MAX_KEYS", 50_000);
 const httpLimiter = makeLimiter(num("HALCYON_RL_HTTP", 600), 60_000, MAX_RATE_LIMITER_KEYS); // req/min/IP
 const loginLimiter = makeLimiter(num("HALCYON_RL_LOGIN", 20), 60_000, MAX_RATE_LIMITER_KEYS); // strict
 const wispLimiter = makeLimiter(num("HALCYON_RL_WISP", 300), 60_000, MAX_RATE_LIMITER_KEYS); // upgrades/min/IP
+const wispTicketLimiter = makeLimiter(num("HALCYON_RL_WISP_TICKET", 60), 60_000, MAX_RATE_LIMITER_KEYS); // tickets/min/IP
+const WISP_TICKET_REQUIRE_AUTH = !/^(0|false|off)$/i.test(process.env.HALCYON_WISP_TICKET_REQUIRE_AUTH || "1");
 const MAX_WISP_CONCURRENT = num("HALCYON_MAX_CONN", 128); // concurrent tunnels/IP
 const MAX_WISP_TOTAL = num("HALCYON_MAX_CONN_TOTAL", 2048); // global active tunnels
 const wispConns = new Map(); // ip -> live connection count
@@ -725,6 +728,26 @@ function isAuthed(req) {
   return false;
 }
 
+function wispTicketSessionIdentity(req) {
+  const cookieHeader = req.headers.cookie || "";
+  if (AUTH_TOKEN) {
+    const passwordCookie = cookieHeader.match(/(?:^|;\\s*)halcyon_auth=([a-f0-9]{64})/);
+    if (passwordCookie) return { subject: "password-session", identity: "password:" + passwordCookie[1] };
+  }
+  if (POW_ON) {
+    const cookie = cookieHeader.match(/(?:^|;\\s*)halcyon_sess=([^;]+)/);
+    if (cookie) {
+      const token = decodeURIComponent(cookie[1]);
+      if (verifySession(token)) return { subject: "pow-session", identity: "pow:" + token };
+    }
+    try {
+      const token = new URL(req.url, "http://local").searchParams.get("t");
+      if (token && verifySession(token)) return { subject: "pow-session", identity: "pow:" + token };
+    } catch {}
+  }
+  return null;
+}
+
 const BODY_TOO_LARGE = Symbol("body too large");
 
 function readBody(req, cap = 4096) {
@@ -915,6 +938,72 @@ const server = http.createServer(async (req, res) => {
     if (!httpLimiter(ip)) {
       res.writeHead(429, { "Content-Type": "text/plain", "Retry-After": "60" });
       return res.end("Too many requests — slow down.");
+    }
+
+    // ---- Short-lived Cloudflare Wisp ticket --------------------------------
+    // The browser asks Halcyon for a ticket only after its existing access gate
+    // succeeds. The Worker verifies the ticket with a public key and never
+    // calls Render for the browsing data plane.
+    if (path === "/wisp-ticket") {
+      const origin = req.headers.origin;
+      if (!origin || !requestOriginAllowed(req, { requireOrigin: true })) {
+        res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end("Origin not allowed");
+      }
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+      res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Cache-Control", "no-store");
+      if (req.method === "OPTIONS") {
+        res.writeHead(204);
+        return res.end();
+      }
+      if (req.method !== "POST") {
+        res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end("POST only");
+      }
+      if (!wispTicketLimiter(ip)) {
+        res.writeHead(429, { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "60" });
+        return res.end("Too many ticket requests.");
+      }
+      if (WISP_TICKET_REQUIRE_AUTH && !GATE_ON) {
+        res.writeHead(503, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(JSON.stringify({ error: "Enable HALCYON_POW or HALCYON_PASSWORD before issuing Wisp tickets." }));
+      }
+      if (GATE_ON && !isAuthed(req)) {
+        res.writeHead(401, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(JSON.stringify({ error: "Authentication required." }));
+      }
+      const privateKeyB64 = process.env.HALCYON_WISP_SIGNING_PRIVATE_KEY_B64 || "";
+      const workerUrl = process.env.HALCYON_WISP_URL || "";
+      if (!privateKeyB64 || !workerUrl) {
+        res.writeHead(503, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(JSON.stringify({ error: "Cloudflare Wisp ticket signing is not configured." }));
+      }
+      const identity = wispTicketSessionIdentity(req) || {
+        subject: "ungated-client",
+        identity: "ungated:" + ip
+      };
+      try {
+        const result = createWispTicketUrl({
+          baseUrl: workerUrl,
+          privateKeyB64,
+          origin,
+          subject: identity.subject,
+          sessionId: identity.identity,
+          issuer: process.env.HALCYON_WISP_ISSUER || "halcyon",
+          audience: process.env.HALCYON_WISP_AUDIENCE || "wispcloud",
+          ttlSeconds: num("HALCYON_WISP_TICKET_TTL_S", 300),
+        });
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(JSON.stringify(result));
+      } catch (error) {
+        console.error("[Halcyon] Wisp ticket issuance failed:", error instanceof Error ? error.message : "unknown error");
+        res.writeHead(503, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(JSON.stringify({ error: "Wisp ticket service is unavailable." }));
+      }
     }
 
     // ---- Accounts & profiles. Reachable without the proxy gate (logging in
