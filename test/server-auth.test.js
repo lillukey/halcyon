@@ -172,17 +172,17 @@ async function websocketUpgrade(origin) {
 test("Wisp websocket endpoint upgrades for a same-origin browser", async () => {
   const origin = `http://127.0.0.1:${new URL(baseUrl).port}`;
   const response = await websocketUpgrade(origin);
-  assert.match(response, /^HTTP\\/1\\.1 101 Switching Protocols/m);
+  assert.ok(response.includes("HTTP/1.1 101 Switching Protocols"));
 });
 
 test("Wisp websocket accepts a configured mirror Origin", async () => {
   const response = await websocketUpgrade("https://front.example");
-  assert.match(response, /^HTTP\\/1\\.1 101 Switching Protocols/m);
+  assert.ok(response.includes("HTTP/1.1 101 Switching Protocols"));
 });
 
 test("Wisp websocket rejects an untrusted frontend Origin", async () => {
   const response = await websocketUpgrade("https://untrusted.example");
-  assert.match(response, /^HTTP\\/1\\.1 403 Forbidden/m);
+  assert.ok(response.includes("HTTP/1.1 403 Forbidden"));
 });
 
 test("credentialed account API does not reflect an untrusted Origin", async () => {
