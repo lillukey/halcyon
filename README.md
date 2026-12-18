@@ -165,8 +165,7 @@ HALCYON_PASSWORD='something-long' HOST=0.0.0.0 npm start
 
 ## Going public — mirrors & the links hub
 
-A public web-unblocker lives or dies by having **many links** (schools block
-domains, so you keep spares and treat each as replaceable) and a durable
+A site lives or dies by having **many links** (Domains can get taken down, so you keep spares and treat each as replaceable) and a durable
 **links hub**. The model is **one origin (one server/IP) + many domains pointing
 at it** — a blocked domain is swapped for another domain on the same box, no
 redeploy. Links are handed out through your Discord.
