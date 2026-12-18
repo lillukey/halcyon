@@ -298,11 +298,18 @@ test("account upstream requests time out and return an explicit server error", a
       upstreamTimeoutMs: 20,
     });
     const res = makeResponse();
-    await accounts.handle(
-      makeRequest("GET", "/h/acct/u/alice"),
-      res,
-      { ip: "127.0.0.1", secure: false }
-    );
+    // AbortSignal.timeout() uses an unref'd timer in Node. Keep this isolated
+    // mocked-fetch test alive long enough for the abort event to fire.
+    const timeoutKeepAlive = setTimeout(() => {}, 100);
+    try {
+      await accounts.handle(
+        makeRequest("GET", "/h/acct/u/alice"),
+        res,
+        { ip: "127.0.0.1", secure: false }
+      );
+    } finally {
+      clearTimeout(timeoutKeepAlive);
+    }
 
     assert.equal(res.statusCode, 500);
     assert.deepEqual(JSON.parse(res.body), { ok: false, error: "server error" });
