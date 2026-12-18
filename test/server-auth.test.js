@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createConnection, createServer as createNetServer } from "node:net";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, verify as verifySignature } from "node:crypto";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PASSWORD = "test-only-password";
+const { publicKey: workerPublicKey, privateKey: workerPrivateKey } = generateKeyPairSync("ed25519");
+const workerPrivateKeyB64 = workerPrivateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
+let authCookie = "";
 let child;
 let baseUrl;
 let output = "";
@@ -36,6 +39,10 @@ before(async () => {
       HOST: "127.0.0.1",
       HALCYON_PASSWORD: PASSWORD,
       HALCYON_SESSION_SECRET: "test-only-session-secret-not-for-production",
+      HALCYON_WISP_URL: "wss://wispcloud.example.workers.dev/wisp/",
+      HALCYON_WISP_SIGNING_PRIVATE_KEY_B64: workerPrivateKeyB64,
+      HALCYON_WISP_TICKET_TTL_S: "300",
+      HALCYON_WISP_TICKET_REQUIRE_AUTH: "1",
       HALCYON_CLIENT_IP: "xff-last",
       HALCYON_DOMAINS: "127.0.0.1",
       HALCYON_ALLOWED_ORIGINS: "https://front.example",
@@ -98,6 +105,7 @@ test("password gate handles oversized requests, authenticates, and throttles att
   assert.equal(correct.headers.get("location"), "/");
   const cookie = correct.headers.get("set-cookie");
   assert.match(cookie || "", /^halcyon_auth=.*; HttpOnly; SameSite=Lax/);
+  authCookie = cookie.split(";")[0];
 
   const protectedPage = await fetch(`${baseUrl}/`, {
     headers: { Cookie: cookie.split(";")[0] },
@@ -121,6 +129,61 @@ test("password gate handles oversized requests, authenticates, and throttles att
   });
   assert.equal(throttled.status, 429);
   assert.equal(throttled.headers.get("retry-after"), "60");
+});
+
+test("Wisp ticket endpoint requires authentication and signs an Origin-bound short-lived ticket", async () => {
+  const origin = "https://front.example";
+  const denied = await fetch(`${baseUrl}/wisp-ticket`, {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(denied.status, 401);
+
+  const blockedOrigin = await fetch(`${baseUrl}/wisp-ticket`, {
+    method: "POST",
+    headers: { Origin: "https://untrusted.example", Cookie: authCookie },
+    body: "{}",
+  });
+  assert.equal(blockedOrigin.status, 403);
+
+  const preflight = await fetch(`${baseUrl}/wisp-ticket`, {
+    method: "OPTIONS",
+    headers: { Origin: origin, "Access-Control-Request-Method": "POST" },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+
+  const issued = await fetch(`${baseUrl}/wisp-ticket`, {
+    method: "POST",
+    headers: { Origin: origin, Cookie: authCookie, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(issued.status, 200);
+  assert.equal(issued.headers.get("cache-control"), "no-store");
+  const result = await issued.json();
+  const workerUrl = new URL(result.url);
+  assert.equal(workerUrl.protocol, "wss:");
+  assert.equal(workerUrl.origin, "wss://wispcloud.example.workers.dev");
+  const match = workerUrl.pathname.match(/^\\/wisp\\/([^/]+)\\/$/);
+  assert.ok(match, "ticket URL should use the trailing-slash Wisp path");
+
+  const [header, payload, signature] = match[1].split(".");
+  const signingInput = header + "." + payload;
+  assert.equal(
+    verifySignature(null, Buffer.from(signingInput), workerPublicKey, Buffer.from(signature, "base64url")),
+    true,
+  );
+  const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  assert.equal(claims.iss, "halcyon");
+  assert.equal(claims.aud, "wispcloud");
+  assert.equal(claims.origin, origin);
+  assert.equal(claims.sub, "password-session");
+  assert.equal(typeof claims.sid, "string");
+  assert.equal(claims.sid.length, 64);
+  assert.ok(claims.exp > Math.floor(Date.now() / 1000));
+  assert.ok(claims.exp - claims.iat <= 300);
+  assert.equal(result.expiresAt, claims.exp);
 });
 
 test("health endpoint reports status without requiring authentication", async () => {
