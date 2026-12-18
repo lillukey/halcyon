@@ -11,7 +11,7 @@ const BASE = self.location.pathname.replace(/\/sw\.js$/, "");
 importScripts(BASE + "/scram/controller.sw.js");
 
 // ---- Games: serve game files SAME-ORIGIN by fetching them from public repos.
-// Extension blockers (what most school devices have) block navigations/iframes,
+// Extension things turn off navigations/iframes,
 // not subresource fetches — so a game iframe only ever points at THIS origin, and
 // the real hosts are merely fetch()ed here, never navigated to. Three routes:
 //   BASE/g/<path>       -> Seraph collection via jsDelivr. Seraph games use relative
