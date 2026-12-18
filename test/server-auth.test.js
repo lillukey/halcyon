@@ -165,10 +165,13 @@ test("Wisp ticket endpoint requires authentication and signs an Origin-bound sho
   const workerUrl = new URL(result.url);
   assert.equal(workerUrl.protocol, "wss:");
   assert.equal(workerUrl.origin, "wss://wispcloud.example.workers.dev");
-  const match = workerUrl.pathname.match(/^\\/wisp\\/([^/]+)\\/$/);
-  assert.ok(match, "ticket URL should use the trailing-slash Wisp path");
+  const pathParts = workerUrl.pathname.split("/");
+  assert.equal(pathParts[1], "wisp");
+  assert.equal(pathParts[3], "");
+  const token = pathParts[2];
+  assert.ok(token, "ticket URL should include its token path segment");
 
-  const [header, payload, signature] = match[1].split(".");
+  const [header, payload, signature] = token.split(".");
   const signingInput = header + "." + payload;
   assert.equal(
     verifySignature(null, Buffer.from(signingInput), workerPublicKey, Buffer.from(signature, "base64url")),
