@@ -14,6 +14,48 @@ const PORT = process.env.PORT || 8090;
 // Loopback by default — you must opt in to expose Halcyon to your network.
 const HOST = process.env.HOST || "127.0.0.1";
 
+// Exact cross-origin frontends allowed to use the gate, account API, and Wisp.
+// Same-origin requests are accepted automatically. Add external frontend origins
+// (such as a Cloudflare Worker custom domain) to HALCYON_FRONT_ORIGINS.
+function normalizeOrigin(value) {
+  try {
+    const u = new URL(String(value || "").trim());
+    if (!["http:", "https:"].includes(u.protocol) || u.username || u.password ||
+        u.pathname !== "/" || u.search || u.hash) return null;
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+const TRUSTED_FRONT_ORIGINS = new Set(
+  (process.env.HALCYON_FRONT_ORIGINS || "")
+    .split(",")
+    .map(normalizeOrigin)
+    .filter(Boolean)
+);
+function isAllowedOrigin(req) {
+  const origin = normalizeOrigin(req.headers.origin);
+  if (!origin) return false;
+
+  const forwardedProto = String(req.headers["x-forwarded-proto"] || "")
+    .split(",")[0].trim().toLowerCase();
+  const proto = forwardedProto === "https" || forwardedProto === "http"
+    ? forwardedProto
+    : (req.socket && req.socket.encrypted ? "https" : "http");
+  const host = String(req.headers.host || "").trim().toLowerCase();
+  const sameOrigin = host ? normalizeOrigin(proto + "://" + host) : null;
+  return origin === sameOrigin || TRUSTED_FRONT_ORIGINS.has(origin);
+}
+function setCorsHeaders(req, res, methods, headers = "Content-Type, Authorization") {
+  if (!isAllowedOrigin(req)) return false;
+  res.setHeader("Access-Control-Allow-Origin", normalizeOrigin(req.headers.origin));
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Credentials", "true");
+  res.setHeader("Access-Control-Allow-Methods", methods);
+  res.setHeader("Access-Control-Allow-Headers", headers);
+  return true;
+}
+
 // Optional access gate. Set HALCYON_PASSWORD before exposing this server to
 // anyone else, so it can't be used as an open proxy (the exit IP is yours).
 const PASSWORD = process.env.HALCYON_PASSWORD || "";
@@ -121,8 +163,8 @@ function clientIp(req) {
     default: return lastHop; // "xff-last"
   }
 }
-function makeLimiter(max, windowMs) {
-  const hits = new Map(); // ip -> { n, reset }
+function makeLimiter(max, windowMs, maxKeys = 20_000) {
+  const hits = new Map(); // ip -> { n, reset }; bounded against IP churn
   const timer = setInterval(() => {
     const now = Date.now();
     for (const [ip, v] of hits) if (v.reset <= now) hits.delete(ip);
@@ -132,6 +174,11 @@ function makeLimiter(max, windowMs) {
     const now = Date.now();
     let v = hits.get(ip);
     if (!v || v.reset <= now) {
+      // Map insertion order provides cheap FIFO eviction at the configured cap.
+      if (!v && hits.size >= maxKeys) {
+        const oldest = hits.keys().next();
+        if (!oldest.done) hits.delete(oldest.value);
+      }
       v = { n: 0, reset: now + windowMs };
       hits.set(ip, v);
     }
@@ -143,9 +190,11 @@ const num = (env, d) => {
   const n = parseInt(process.env[env], 10);
   return Number.isFinite(n) && n > 0 ? n : d;
 };
-const httpLimiter = makeLimiter(num("HALCYON_RL_HTTP", 600), 60_000); // req/min/IP
-const loginLimiter = makeLimiter(num("HALCYON_RL_LOGIN", 20), 60_000); // strict
-const wispLimiter = makeLimiter(num("HALCYON_RL_WISP", 300), 60_000); // upgrades/min/IP
+const RATE_LIMITER_MAX_KEYS = num("HALCYON_RL_MAX_IPS", 20_000);
+const httpLimiter = makeLimiter(num("HALCYON_RL_HTTP", 600), 60_000, RATE_LIMITER_MAX_KEYS); // req/min/IP
+const loginLimiter = makeLimiter(num("HALCYON_RL_LOGIN", 20), 60_000, RATE_LIMITER_MAX_KEYS); // strict
+const wispLimiter = makeLimiter(num("HALCYON_RL_WISP", 300), 60_000, RATE_LIMITER_MAX_KEYS); // upgrades/min/IP
+const wispTicketLimiter = makeLimiter(num("HALCYON_RL_TICKET", 60), 60_000, RATE_LIMITER_MAX_KEYS); // ticket requests/min/IP
 const MAX_WISP_CONCURRENT = num("HALCYON_MAX_CONN", 128); // concurrent tunnels/IP
 const wispConns = new Map(); // ip -> live connection count
 const wispSockets = new Set();
@@ -174,7 +223,7 @@ const SESSION_TTL_MS = num("HALCYON_SESSION_TTL_H", 168) * 3_600_000; // default
 // Accounts & profiles (Firestore-backed, backend-mediated). Disabled unless a
 // service account is configured (HALCYON_FS_PROJECT + HALCYON_FS_SA_FILE/_JSON);
 // when off, /h/acct/* answers 503 and the rest of the proxy is unaffected.
-const accounts = createAccounts({ sessionSecret: SESSION_SECRET, loginLimiter });
+const accounts = createAccounts({ sessionSecret: SESSION_SECRET, loginLimiter, isAllowedOrigin });
 // The gate is "on" if EITHER the legacy passphrase or the PoW gate is enabled.
 const GATE_ON = Boolean(AUTH_TOKEN) || POW_ON;
 
@@ -679,6 +728,37 @@ function isAuthed(req) {
   return false;
 }
 
+function isTicketAuthed(req) {
+  if (!GATE_ON || isAuthed(req)) return true;
+  if (!POW_ON) return false;
+  const auth = String(req.headers.authorization || "");
+  const match = auth.match(/^Bearer\\s+(.+)$/i);
+  return Boolean(match && verifySession(match[1].trim()));
+}
+
+// One-use Wisp handshake tickets. The longer-lived session credential is used
+// only in the HTTPS ticket exchange and never placed in the WebSocket URL.
+const WISP_TICKET_TTL_MS = num("HALCYON_WISP_TICKET_TTL_H", 6) * 3_600_000; // 6h to cover idle prewarm
+const MAX_LIVE_WISP_TICKETS = num("HALCYON_MAX_WISP_TICKETS", 10_000);
+const wispTickets = new Map(); // random ticket -> expiry timestamp
+function issueWispTicket() {
+  const now = Date.now();
+  for (const [ticket, exp] of wispTickets) {
+    if (exp <= now) wispTickets.delete(ticket);
+  }
+  if (wispTickets.size >= MAX_LIVE_WISP_TICKETS) return null;
+  const ticket = randomBytes(32).toString("base64url");
+  wispTickets.set(ticket, now + WISP_TICKET_TTL_MS);
+  return ticket;
+}
+function consumeWispTicket(ticket) {
+  if (typeof ticket !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(ticket)) return false;
+  const exp = wispTickets.get(ticket);
+  if (!exp) return false;
+  wispTickets.delete(ticket);
+  return exp > Date.now();
+}
+
 const BODY_TOO_LARGE = Symbol("body too large");
 
 function readBody(req, cap = 4096) {
@@ -871,6 +951,41 @@ const server = http.createServer(async (req, res) => {
       return res.end("Too many requests — slow down.");
     }
 
+    // Issue a short-lived, one-use credential for the Wisp WebSocket.
+    // Cross-origin fronts send the PoW session in Authorization, not in a URL.
+    if (path === "/wisp-ticket") {
+      if (!setCorsHeaders(req, res, "POST, OPTIONS")) {
+        res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end("Origin not allowed.");
+      }
+      if (req.method === "OPTIONS") {
+        res.writeHead(204);
+        return res.end();
+      }
+      if (req.method !== "POST") {
+        res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8", "Allow": "POST, OPTIONS" });
+        return res.end("POST only.");
+      }
+      if (!wispTicketLimiter(ip)) {
+        res.writeHead(429, { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "60" });
+        return res.end("Too many ticket requests.");
+      }
+      if (!isTicketAuthed(req)) {
+        res.writeHead(401, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end('{"ok":false,"error":"authentication required"}');
+      }
+      const ticket = issueWispTicket();
+      if (!ticket) {
+        res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end('{"ok":false,"error":"ticket capacity reached"}');
+      }
+      res.writeHead(201, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      return res.end(JSON.stringify({ ok: true, ticket, expiresIn: WISP_TICKET_TTL_MS }));
+    }
+
     // ---- Accounts & profiles. Reachable without the proxy gate (logging in
     // syncs your data; it doesn't authorize the tunnel). Does its own
     // rate-limiting + CORS so cross-origin mirror fronts can use it. ----
@@ -884,11 +999,15 @@ const server = http.createServer(async (req, res) => {
     // solution and mints the session — a cookie (same-origin) + a token in the
     // JSON body (for the ?t= cross-origin tunnel). ----
     if (path === "/challenge" || path === "/auth") {
-      res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
-      res.setHeader("Vary", "Origin");
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      if (req.headers.origin && !setCorsHeaders(req, res, "GET, POST, OPTIONS")) {
+        res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end("Origin not allowed.");
+      }
       if (req.method === "OPTIONS") {
+        if (!setCorsHeaders(req, res, "GET, POST, OPTIONS")) {
+          res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+          return res.end("Origin not allowed.");
+        }
         res.writeHead(204);
         return res.end();
       }
@@ -1096,40 +1215,40 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// Wisp websocket upgrade — the tunnel the proxy rides on. Gated by the session
-// (passphrase cookie, Turnstile cookie, or ?t= token) so an exposed instance
-// can't be used as an anonymous relay.
+// Wisp WebSocket upgrades require a trusted browser Origin and a one-use
+// ticket. Long-lived session credentials are never accepted in WebSocket URLs.
 server.on("upgrade", (req, socket, head) => {
   const pathOnly = req.url.split("?")[0];
-  // Same-origin uses the cookie at /wisp/. Cross-origin FRONT links can't use a
-  // ?t= query (the wisp transport requires the WS URL to end with "/"), so they
-  // pass the session token as a path segment: /wisp/<token>/.
-  // Accept the tunnel on BOTH the random same-origin path (WISP_SEG) and the
-  // stable "/wisp/" — cross-origin fronts/relays translate their own random path
-  // to "/wisp/" server-side (the filter never sees it), so the backend must keep
-  // honoring "/wisp/" or every cross-origin mirror breaks.
   const SEGS = WISP_SEG === "wisp" ? "wisp" : "(?:wisp|" + WISP_SEG + ")";
-  const tok = pathOnly.match(new RegExp("^/" + SEGS + "/([^/]+)/?$"));
-  const pathToken = tok ? tok[1] : null;
-  const authed = isAuthed(req) || (pathToken ? verifySession(pathToken) : false);
-  if (GATE_ON && !authed) {
-    socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+  const match = pathOnly.match(new RegExp("^/" + SEGS + "/([A-Za-z0-9_-]{43})/?$"));
+  const ticket = match ? match[1] : null;
+
+  if (!isAllowedOrigin(req)) {
+    socket.write("HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n");
     socket.destroy();
     return;
   }
-  if (!(pathOnly.endsWith("/wisp/") || pathOnly.endsWith("/" + WISP_SEG + "/") || pathToken)) {
-    socket.end();
+  if (!ticket) {
+    socket.write("HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n");
+    socket.destroy();
     return;
   }
-  if (pathToken) req.url = "/wisp/"; // normalize the path for the wisp server
-  // Per-IP tunnel guardrails: new-connection rate + concurrent-connection cap,
-  // so one client can't open unbounded tunnels (egress blow-up / DoS).
+
+  // Per-IP tunnel guardrails are checked before consuming the one-use ticket,
+  // allowing a legitimate client to retry after a temporary 429.
   const ip = clientIp(req);
   if (!wispLimiter(ip) || (wispConns.get(ip) || 0) >= MAX_WISP_CONCURRENT) {
-    socket.write("HTTP/1.1 429 Too Many Requests\r\n\r\n");
+    socket.write("HTTP/1.1 429 Too Many Requests\\r\\nConnection: close\\r\\n\\r\\n");
     socket.destroy();
     return;
   }
+  if (!consumeWispTicket(ticket)) {
+    socket.write("HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n");
+    socket.destroy();
+    return;
+  }
+
+  req.url = "/wisp/"; // normalize before handing the upgrade to Wisp
   wispConns.set(ip, (wispConns.get(ip) || 0) + 1);
   wispSockets.add(socket);
   socket.on("close", () => {
