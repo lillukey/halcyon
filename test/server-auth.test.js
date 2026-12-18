@@ -36,7 +36,9 @@ before(async () => {
       HOST: "127.0.0.1",
       HALCYON_PASSWORD: PASSWORD,
       HALCYON_SESSION_SECRET: "test-only-session-secret-not-for-production",
-      HALCYON_CLIENT_IP: "socket",
+      HALCYON_CLIENT_IP: "xff-last",
+      HALCYON_DOMAINS: "127.0.0.1",
+      HALCYON_RL_MAX_KEYS: "128",
       HALCYON_RL_LOGIN: "4",
       HALCYON_FS_PROJECT: "",
       HALCYON_FS_SA_JSON: "",
@@ -127,14 +129,13 @@ test("health endpoint reports status without requiring authentication", async ()
   assert.equal(await response.text(), "ok\n");
 });
 
-test("Wisp websocket endpoint upgrades after the Wisp dependency update", async () => {
+async function websocketUpgrade(origin) {
   const port = Number(new URL(baseUrl).port);
   const authToken = createHash("sha256")
     .update(PASSWORD + "::halcyon-auth")
     .digest("hex");
   const socket = createConnection(port, "127.0.0.1");
-
-  const response = await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     let data = "";
     const timer = setTimeout(() => {
       socket.destroy();
@@ -146,7 +147,7 @@ test("Wisp websocket endpoint upgrades after the Wisp dependency update", async 
     });
     socket.on("data", (chunk) => {
       data += chunk.toString("latin1");
-      if (data.includes("\r\n\r\n")) {
+      if (data.includes("\\r\\n\\r\\n")) {
         clearTimeout(timer);
         socket.destroy();
         resolve(data);
@@ -154,16 +155,56 @@ test("Wisp websocket endpoint upgrades after the Wisp dependency update", async 
     });
     socket.once("connect", () => {
       socket.write(
-        "GET /wisp/ HTTP/1.1\r\n" +
-          `Host: 127.0.0.1:${port}\r\n` +
-          "Connection: Upgrade\r\n" +
-          "Upgrade: websocket\r\n" +
-          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
-          "Sec-WebSocket-Version: 13\r\n" +
-          `Cookie: halcyon_auth=${authToken}\r\n\r\n`
+        "GET /wisp/ HTTP/1.1\\r\\n" +
+          `Host: 127.0.0.1:${port}\\r\\n` +
+          `Origin: ${origin}\\r\\n` +
+          "Connection: Upgrade\\r\\n" +
+          "Upgrade: websocket\\r\\n" +
+          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\n" +
+          "Sec-WebSocket-Version: 13\\r\\n" +
+          `Cookie: halcyon_auth=${authToken}\\r\\n\\r\\n`
       );
     });
   });
+}
 
-  assert.match(response, /^HTTP\/1\.1 101 Switching Protocols/m);
+test("Wisp websocket endpoint upgrades for a same-origin browser", async () => {
+  const origin = `http://127.0.0.1:${new URL(baseUrl).port}`;
+  const response = await websocketUpgrade(origin);
+  assert.match(response, /^HTTP\\/1\\.1 101 Switching Protocols/m);
+});
+
+test("Wisp websocket rejects an untrusted frontend Origin", async () => {
+  const response = await websocketUpgrade("https://untrusted.example");
+  assert.match(response, /^HTTP\\/1\\.1 403 Forbidden/m);
+});
+
+test("credentialed account API does not reflect an untrusted Origin", async () => {
+  const blocked = await fetch(`${baseUrl}/h/acct/me`, {
+    headers: { Origin: "https://untrusted.example" },
+  });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.get("access-control-allow-origin"), null);
+
+  const origin = `http://127.0.0.1:${new URL(baseUrl).port}`;
+  const sameOrigin = await fetch(`${baseUrl}/h/acct/me`, {
+    headers: { Origin: origin },
+  });
+  assert.equal(sameOrigin.status, 503); // accounts intentionally disabled in this test
+  assert.equal(sameOrigin.headers.get("access-control-allow-origin"), origin);
+});
+
+test("HTTP rate-limit key table remains bounded under many distinct IPs", async () => {
+  for (let i = 1; i <= 127; i++) {
+    const response = await fetch(`${baseUrl}/`, {
+      headers: { "X-Forwarded-For": `198.51.100.${i}` },
+      redirect: "manual",
+    });
+    assert.notEqual(response.status, 429, `unexpected throttle at test IP ${i}`);
+  }
+  const overflow = await fetch(`${baseUrl}/`, {
+    headers: { "X-Forwarded-For": "203.0.113.200" },
+    redirect: "manual",
+  });
+  assert.equal(overflow.status, 429);
 });
