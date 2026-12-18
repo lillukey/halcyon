@@ -9,6 +9,7 @@
   // sub-path. (The SW learns the prefix from the client at init, so setting
   // config.prefix here is enough; see sw.js for the matching importScripts path.)
   const BASE = (self.HALCYON_BASE || "").replace(/\/+$/, "");
+  const FASTWISP_WISP_URL = "wss://fastwisp.onrender.com/";
   const RUNTIME = {
     sw: BASE + "/sw.js",
     scramjet: BASE + "/scram/scramjet.js",
@@ -250,9 +251,9 @@
     const stored = localStorage.getItem("halcyon:wisp");
     if (stored) return stored;
 
-    // Ask the authenticated Halcyon backend for a short-lived Worker ticket.
-    // If the Worker has not been configured yet, retain the existing Render
-    // Wisp endpoint as a migration fallback.
+    // Prefer the authenticated Cloudflare Wisp ticket when it is configured.
+    // Otherwise use the shared FastWisp Render relay instead of this origin's
+    // built-in Wisp endpoint.
     try {
       const response = await fetch(BASE + "/wisp-ticket", {
         method: "POST",
@@ -267,9 +268,8 @@
       }
       return data.url;
     } catch (error) {
-      console.warn("[Halcyon] Cloudflare Wisp ticket unavailable; using the Render fallback.", error);
-      const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      return `${proto}//${location.host}/wisp/`;
+      console.warn("[Halcyon] Cloudflare Wisp ticket unavailable; using FastWisp on Render.", error);
+      return FASTWISP_WISP_URL;
     }
   }
 
