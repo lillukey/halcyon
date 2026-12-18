@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { createHash, createHmac, timingSafeEqual, randomBytes, randomInt } from "node:crypto";
 import { server as wisp, logging } from "@mercuryworkshop/wisp-js/server";
 import { createAccounts } from "./lib/accounts.js";
+import { createWispTicket, buildWispTicketUrl } from "./lib/wisp-ticket.js";
 
 const require = createRequire(import.meta.url);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -923,6 +924,61 @@ const server = http.createServer(async (req, res) => {
     if (accounts.match(path)) {
       const secure = req.headers["x-forwarded-proto"] === "https";
       return accounts.handle(req, res, { ip, secure });
+    }
+
+    // Mint a short-lived, Origin-bound ticket for the standalone Cloudflare Wisp Worker.
+    // The Worker sees only the Ed25519 public key; this backend keeps the signing key.
+    if (path === "/wisp-ticket") {
+      if (req.method !== "POST") {
+        res.writeHead(405, { "Allow": "POST", "Cache-Control": "no-store" });
+        return res.end("POST only");
+      }
+      if (!requestOriginAllowed(req, { requireOrigin: true })) {
+        res.writeHead(403, { "Cache-Control": "no-store" });
+        return res.end("Origin not allowed");
+      }
+      if (!GATE_ON || !isAuthed(req)) {
+        res.writeHead(401, { "Cache-Control": "no-store" });
+        return res.end("An authenticated Halcyon session is required.");
+      }
+
+      const cookie = String(req.headers.cookie || "");
+      let sessionMaterial = null;
+      const sessionCookie = cookie.match(/(?:^|;\\s*)halcyon_sess=([^;]+)/);
+      const passphraseCookie = cookie.match(/(?:^|;\\s*)halcyon_auth=([a-f0-9]{64})/);
+      if (sessionCookie) {
+        try { sessionMaterial = decodeURIComponent(sessionCookie[1]); } catch {}
+      } else if (passphraseCookie) {
+        sessionMaterial = passphraseCookie[1];
+      } else {
+        try { sessionMaterial = url.searchParams.get("t"); } catch {}
+      }
+      if (!sessionMaterial) {
+        res.writeHead(401, { "Cache-Control": "no-store" });
+        return res.end("Session credential is missing.");
+      }
+
+      const privateKeyB64 = process.env.HALCYON_WISP_SIGNING_PRIVATE_KEY_B64 || "";
+      const workerBaseUrl = process.env.HALCYON_WISP_URL || "";
+      if (!privateKeyB64 || !workerBaseUrl) {
+        res.writeHead(503, { "Cache-Control": "no-store" });
+        return res.end("Cloudflare Wisp is not configured.");
+      }
+      try {
+        const origin = req.headers.origin;
+        const ticket = createWispTicket({ privateKeyB64, origin, sessionToken: sessionMaterial, ttlSeconds: 120 });
+        const wispUrl = buildWispTicketUrl(workerBaseUrl, ticket);
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store, private",
+          "Pragma": "no-cache",
+        });
+        return res.end(JSON.stringify({ url: wispUrl, expiresIn: 120 }));
+      } catch (error) {
+        console.error("[Wisp ticket] issuance failed:", error?.message || error);
+        res.writeHead(503, { "Cache-Control": "no-store" });
+        return res.end("Cloudflare Wisp ticket issuance failed.");
+      }
     }
 
     // ---- PoW gate endpoints (public + CORS so cross-origin front links can use
