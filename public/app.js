@@ -780,8 +780,15 @@
   const enterFullscreenIcon = "M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3";
   const exitFullscreenIcon = "M4 8h4V4m8 0v4h4M8 20v-4H4m16 0h-4v4";
   const proxyTopbar = proxyView.querySelector(".topbar");
+  const currentFullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  const isProxyFullscreen = () => {
+    const element = currentFullscreenElement();
+    // Embedded sites can fullscreen their iframe; treat that as fullscreen
+    // for Halcyon too, rather than accidentally restoring the app chrome.
+    return element === proxyView || Boolean(element && proxyView.contains(element));
+  };
   function syncProxyFullscreen() {
-    const active = document.fullscreenElement === proxyView || document.webkitFullscreenElement === proxyView;
+    const active = isProxyFullscreen();
     appShell.classList.toggle("proxy-fullscreen", active);
     if (!active) appShell.classList.remove("proxy-toolbar-visible");
     fullscreenIcon.setAttribute("d", active ? exitFullscreenIcon : enterFullscreenIcon);
@@ -791,11 +798,13 @@
   }
   fullscreenButton.addEventListener("click", async () => {
     try {
-      const active = document.fullscreenElement === proxyView || document.webkitFullscreenElement === proxyView;
-      if (active) {
+      const element = currentFullscreenElement();
+      if (element === proxyView) {
         const exit = document.exitFullscreen || document.webkitExitFullscreen;
         if (exit) await exit.call(document);
       } else {
+        // If an embedded page is fullscreen, promote Halcyon's proxy view
+        // above it instead of toggling the browser out of fullscreen.
         const request = proxyView.requestFullscreen || proxyView.webkitRequestFullscreen;
         if (!request) {
           toast("Fullscreen is not supported by this browser");
@@ -812,10 +821,11 @@
   document.addEventListener("fullscreenchange", syncProxyFullscreen);
   document.addEventListener("webkitfullscreenchange", syncProxyFullscreen);
 
-  // Reveal the browser toolbar when the pointer reaches the top edge.
+  // The transparent 48px strip above the iframe catches pointer movement
+  // before it is swallowed by the embedded page.
   document.addEventListener("pointermove", (event) => {
     if (!appShell.classList.contains("proxy-fullscreen")) return;
-    if (event.clientY <= 14) {
+    if (event.clientY <= 48) {
       appShell.classList.add("proxy-toolbar-visible");
     } else if (!proxyTopbar.matches(":hover")) {
       appShell.classList.remove("proxy-toolbar-visible");
