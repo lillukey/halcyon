@@ -246,11 +246,45 @@
     return reg.active || navigator.serviceWorker.controller;
   }
 
-  function wispUrl() {
-    const stored = localStorage.getItem("halcyon:wisp");
-    if (stored) return stored;
+  async function wispUrl() {
+    // An explicitly configured external Wisp server remains supported.
+    const custom = localStorage.getItem("halcyon:wisp");
+    if (custom) return custom;
+
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    return `${proto}//${location.host}/wisp/`;
+    const base = (localStorage.getItem("halcyon:wispBase") ||
+      `${proto}//${location.host}/wisp/`).replace(/\\/+$/, "") + "/";
+    const wsBase = new URL(base);
+    if (wsBase.protocol !== "wss:" && wsBase.protocol !== "ws:") {
+      throw new Error("Invalid Wisp server URL");
+    }
+
+    // Exchange the stored browser session for a one-use WebSocket credential.
+    // The long-lived session travels only in an HTTPS Authorization header,
+    // never in the Wisp URL or browser history.
+    const httpOrigin = (wsBase.protocol === "wss:" ? "https:" : "http:") + "//" + wsBase.host;
+    const ticketUrl = httpOrigin + "/wisp-ticket";
+    const headers = {};
+    try {
+      const session = JSON.parse(localStorage.getItem("halcyon:session") || "null");
+      if (session && session.t) headers.Authorization = "Bearer " + session.t;
+    } catch {}
+
+    const sameOrigin = new URL(ticketUrl).origin === location.origin;
+    const response = await fetch(ticketUrl, {
+      method: "POST",
+      headers,
+      credentials: sameOrigin ? "same-origin" : "omit",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      throw new Error("Could not obtain a Wisp connection ticket (" + response.status + ")");
+    }
+    const data = await response.json();
+    if (!data || !data.ok || !data.ticket) {
+      throw new Error("The Wisp ticket response was invalid");
+    }
+    return base + encodeURIComponent(data.ticket) + "/";
   }
 
   let controllerPromise = null;
@@ -331,7 +365,7 @@
       config.prefix = BASE + "/~/sj/";
 
       const transport = new window.LibcurlTransport.LibcurlClient({
-        wisp: wispUrl(),
+        wisp: await wispUrl(),
       });
 
       // Restore Accept-Language on egress. A service-worker proxy never sees a
