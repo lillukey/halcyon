@@ -131,7 +131,6 @@
     if (!/^https?:$/.test(site.protocol)) return [];
 
     const origin = site.origin;
-    const hostname = site.hostname.toLowerCase();
     return [
       origin + "/favicon.ico",
       "https://www.google.com/s2/favicons?sz=64&domain_url=" +
