@@ -10,10 +10,16 @@
   function setStatus(m) { if (statusEl) statusEl.textContent = m; }
   function hideGate() { if (gateEl) gateEl.style.display = "none"; }
   function wsBase() { return B.replace(/^http/, "ws"); }
-  function setWisp(token) {
-    // Token as a path segment (not ?t=) so the wisp URL ends with "/", which the
-    // libcurl transport requires; the backend reads it from /wisp/<token>/.
-    try { localStorage.setItem("halcyon:wisp", wsBase() + "/wisp/" + token + "/"); } catch (e) {}
+  function setWispBase(sessionToken) {
+    // Migrate away from the legacy session-token-in-URL value while preserving
+    // any custom Wisp server the user entered in Settings.
+    try {
+      var legacy = localStorage.getItem("halcyon:wisp");
+      if (legacy && sessionToken && legacy.indexOf(sessionToken) !== -1) {
+        localStorage.removeItem("halcyon:wisp");
+      }
+      localStorage.setItem("halcyon:wispBase", wsBase() + "/wisp/");
+    } catch (e) {}
   }
   function storeSession(token) {
     try { localStorage.setItem("halcyon:session", JSON.stringify({ t: token, exp: Number(token.split(".")[0]) || 0 })); } catch (e) {}
@@ -61,7 +67,7 @@
 
   if (!B) { return loadApp(); } // no backend configured — act same-origin
   var reuse = validStored();
-  if (reuse) { setWisp(reuse); return loadApp(); }
+  if (reuse) { setWispBase(reuse); return loadApp(); }
 
   fetch(B + "/challenge", { cache: "no-store" })
     .then(function (r) { return r.json(); })
@@ -76,7 +82,7 @@
         })
           .then(function (r) { return r.json(); })
           .then(function (d) {
-            if (d && d.ok && d.token) { storeSession(d.token); setWisp(d.token); loadApp(); }
+            if (d && d.ok && d.token) { storeSession(d.token); setWispBase(d.token); loadApp(); }
             else fail("Could not verify — reload to retry.");
           })
           .catch(function () { fail("Network error — reload to retry."); });
