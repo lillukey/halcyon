@@ -43,8 +43,11 @@ done
 RELAY_BODY='const url = new URL(request.url);
     const p = url.pathname;
     if (p.startsWith(TUNNEL) && (request.headers.get("Upgrade") || "").toLowerCase() === "websocket") {
+      const headers = new Headers({ Upgrade: "websocket", Connection: "Upgrade" });
+      const origin = request.headers.get("Origin");
+      if (origin) headers.set("Origin", origin);
       let resp;
-      try { resp = await fetch(BACKEND + p.replace(TUNNEL, "/wisp/") + url.search, { headers: { Upgrade: "websocket", Connection: "Upgrade" } }); }
+      try { resp = await fetch(BACKEND + p.replace(TUNNEL, "/wisp/") + url.search, { headers }); }
       catch (e) { return new Response("backend connect failed", { status: 502 }); }
       const backend = resp.webSocket;
       if (!backend) return new Response("backend did not upgrade", { status: 502 });
