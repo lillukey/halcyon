@@ -108,6 +108,38 @@
     el.addEventListener("click", () => show(el.dataset.nav))
   );
 
+  const DEFAULT_GLOBE_FAVICON =
+    "data:image/svg+xml;charset=utf-8," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#eef2ef" stroke="#87938b" stroke-width="1.5"/><ellipse cx="16" cy="16" rx="6" ry="13" fill="none" stroke="#87938b" stroke-width="1.2"/><path d="M3.5 16h25M6.8 8.5h18.4M6.8 23.5h18.4" fill="none" stroke="#87938b" stroke-width="1.2" stroke-linecap="round"/></svg>'
+    );
+
+  function faviconSourcesFor(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return [];
+    if (/^data:/i.test(raw)) return [raw];
+    if (/^https?:\/\/\S+\.(png|ico|svg|jpe?g|gif|webp)(\?\S*)?$/i.test(raw)) {
+      return [raw];
+    }
+
+    let site;
+    try {
+      site = new URL(/^https?:\/\//i.test(raw) ? raw : "https://" + raw);
+    } catch {
+      return [];
+    }
+    if (!/^https?:$/.test(site.protocol)) return [];
+
+    const origin = site.origin;
+    const hostname = site.hostname.toLowerCase();
+    return [
+      origin + "/favicon.ico",
+      "https://www.google.com/s2/favicons?sz=64&domain_url=" +
+        encodeURIComponent(origin + "/"),
+      "https://icons.duckduckgo.com/ip3/" + encodeURIComponent(hostname) + ".ico",
+    ];
+  }
+
   function faviconImage(url, className) {
     const image = document.createElement("img");
     image.className = className;
@@ -116,10 +148,19 @@
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
     image.draggable = false;
-    image.src = faviconFor(url);
-    image.addEventListener("error", () => {
-      image.src = "./assets/icon.svg";
-    }, { once: true });
+
+    const sources = faviconSourcesFor(url);
+    let nextSource = 0;
+    const loadNextSource = () => {
+      if (nextSource < sources.length) {
+        image.src = sources[nextSource++];
+      } else {
+        image.removeEventListener("error", loadNextSource);
+        image.src = DEFAULT_GLOBE_FAVICON;
+      }
+    };
+    image.addEventListener("error", loadNextSource);
+    loadNextSource();
     return image;
   }
 
@@ -855,13 +896,6 @@
   const hostLabel = (url) => {
     try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
   };
-  const avatarLetter = (url) => (hostLabel(url)[0] || "?").toUpperCase();
-  const avatarColor = (url) => {
-    const h = hostLabel(url);
-    let n = 0;
-    for (const c of h) n = (n * 31 + c.charCodeAt(0)) >>> 0;
-    return `hsl(${n % 360} 58% 46%)`;
-  };
   const timeAgo = (ts) => {
     const s = Math.floor((Date.now() - ts) / 1000);
     if (s < 60) return "just now";
@@ -1007,10 +1041,7 @@
     for (const h of list) {
       const row = document.createElement("div");
       row.className = "hist-item";
-      const ico = document.createElement("span");
-      ico.className = "hist-ico";
-      ico.style.background = avatarColor(h.url);
-      ico.textContent = avatarLetter(h.url);
+      const ico = faviconImage(h.url, "hist-ico");
       const main = document.createElement("span");
       main.className = "hist-main";
       const title = document.createElement("span");
@@ -1170,16 +1201,10 @@
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="4" fill="%23fff"/><path d="M7 4h7l4 4v12H7z" fill="%23ccc"/></svg>'
     );
 
-  // Resolve an icon value to a favicon href: a direct image/data URL is used as
-  // is; anything else is treated as a site and resolved via Google's favicon
-  // service (so any domain works without us shipping the image).
+  // Used by the tab-cloak setting. Normal site icons use the same host-aware
+  // candidate list as shortcuts, bookmarks, and history.
   function faviconFor(v) {
-    v = (v || "").trim();
-    if (!v) return "";
-    if (/^data:/i.test(v)) return v;
-    if (/^https?:\/\/\S+\.(png|ico|svg|jpe?g|gif|webp)(\?\S*)?$/i.test(v)) return v;
-    const domain = v.replace(/^https?:\/\//i, "").replace(/\/.*$/, "").trim();
-    return "https://www.google.com/s2/favicons?sz=64&domain=" + encodeURIComponent(domain);
+    return faviconSourcesFor(v)[0] || DEFAULT_GLOBE_FAVICON;
   }
 
   function applyCloak() {
