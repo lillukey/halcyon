@@ -731,11 +731,11 @@ function isAuthed(req) {
 function wispTicketSessionIdentity(req) {
   const cookieHeader = req.headers.cookie || "";
   if (AUTH_TOKEN) {
-    const passwordCookie = cookieHeader.match(/(?:^|;\\s*)halcyon_auth=([a-f0-9]{64})/);
+    const passwordCookie = cookieHeader.match(/(?:^|;\s*)halcyon_auth=([a-f0-9]{64})/);
     if (passwordCookie) return { subject: "password-session", identity: "password:" + passwordCookie[1] };
   }
   if (POW_ON) {
-    const cookie = cookieHeader.match(/(?:^|;\\s*)halcyon_sess=([^;]+)/);
+    const cookie = cookieHeader.match(/(?:^|;\s*)halcyon_sess=([^;]+)/);
     if (cookie) {
       const token = decodeURIComponent(cookie[1]);
       if (verifySession(token)) return { subject: "pow-session", identity: "pow:" + token };
@@ -963,6 +963,15 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== "POST") {
         res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
         return res.end("POST only");
+      }
+      const ticketBody = await readBody(req, 1024);
+      if (ticketBody === BODY_TOO_LARGE) {
+        res.writeHead(413, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(JSON.stringify({ error: "Request too large." }));
+      }
+      if (ticketBody === null) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(JSON.stringify({ error: "Bad request." }));
       }
       if (!wispTicketLimiter(ip)) {
         res.writeHead(429, { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "60" });
