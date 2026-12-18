@@ -744,6 +744,7 @@ kbd {
   scrollbar-width: none;
 }
 #app.proxy-fullscreen .tabstrip { display: none !important; }
+#app.proxy-fullscreen .proxy > .topbar { display: none !important; }
 .tabstrip::-webkit-scrollbar { display: none; }
 .tab {
   display: flex; align-items: center; gap: 8px;
