@@ -843,7 +843,7 @@
       if (!fullscreenHoverZone.matches(":hover") && !proxyTopbar.matches(":hover")) {
         hideFullscreenToolbar();
       }
-    }, 250);
+    }, 300);
   });
   proxyTopbar.addEventListener("pointerleave", (event) => {
     if (event.relatedTarget && fullscreenHoverZone.contains(event.relatedTarget)) return;
