@@ -744,6 +744,19 @@ kbd {
   scrollbar-width: none;
 }
 #app.proxy-fullscreen .tabstrip { display: none !important; }
+/* Transparent hit area above the iframe: iframe pointer events do not bubble
+   to the parent document, so this gives the fullscreen toolbar a reliable trigger. */
+#app.proxy-fullscreen .proxy::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  z-index: 19;
+  background: transparent;
+  pointer-events: auto;
+}
 #app.proxy-fullscreen .proxy > .topbar {
   position: absolute;
   top: 0;
