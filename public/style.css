@@ -417,11 +417,12 @@ input, select { font-family: inherit; }
   border-color: color-mix(in srgb, var(--glow, var(--teal)) 55%, transparent);
 }
 .ql .ico {
+  flex: none;
   width: 26px; height: 26px;
-  border-radius: 8px;
-  display: grid; place-items: center;
-  font-size: 12px; font-weight: 800; color: #fff;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--glow, #000) 45%, transparent);
+  border-radius: 7px;
+  display: block;
+  object-fit: contain;
+  box-shadow: none;
 }
 
 /* ---------------- View headers ---------------- */
@@ -475,10 +476,10 @@ input, select { font-family: inherit; }
 .card:hover::before { opacity: 0.55; }
 .card .tile {
   width: 56px; height: 56px;
-  border-radius: 17px;
-  display: grid; place-items: center;
-  font-size: 23px; font-weight: 800; color: #fff;
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--glow, #000) 50%, transparent), inset 0 1px 0 rgba(255,255,255,0.25);
+  border-radius: 13px;
+  display: block;
+  object-fit: contain;
+  box-shadow: none;
   transition: transform 0.28s var(--ease);
   position: relative; z-index: 1;
 }
@@ -707,12 +708,9 @@ kbd {
   flex: none;
   width: 28px;
   height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 800;
+  display: block;
+  object-fit: contain;
+  border-radius: 6px;
 }
 .bookmarks-menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bookmarks-menu-remove {
