@@ -157,7 +157,7 @@ Environment:
   rate limiter (default `50000`). At capacity, expired keys are pruned and new keys
   are temporarily rejected rather than evicting active users' counters.
   Real client IP is read from the configured `HALCYON_CLIENT_IP` source. Limits
-  are generous by design — a shared school NAT is the audience.
+  are generous by design — a shared NAT is the audience.
 
 ```bash
 HALCYON_PASSWORD='something-long' HOST=0.0.0.0 npm start
