@@ -38,6 +38,7 @@ before(async () => {
       HALCYON_SESSION_SECRET: "test-only-session-secret-not-for-production",
       HALCYON_CLIENT_IP: "xff-last",
       HALCYON_DOMAINS: "127.0.0.1",
+      HALCYON_ALLOWED_ORIGINS: "https://front.example",
       HALCYON_RL_MAX_KEYS: "128",
       HALCYON_RL_LOGIN: "4",
       HALCYON_FS_PROJECT: "",
@@ -174,6 +175,11 @@ test("Wisp websocket endpoint upgrades for a same-origin browser", async () => {
   assert.match(response, /^HTTP\\/1\\.1 101 Switching Protocols/m);
 });
 
+test("Wisp websocket accepts a configured mirror Origin", async () => {
+  const response = await websocketUpgrade("https://front.example");
+  assert.match(response, /^HTTP\\/1\\.1 101 Switching Protocols/m);
+});
+
 test("Wisp websocket rejects an untrusted frontend Origin", async () => {
   const response = await websocketUpgrade("https://untrusted.example");
   assert.match(response, /^HTTP\\/1\\.1 403 Forbidden/m);
@@ -192,6 +198,26 @@ test("credentialed account API does not reflect an untrusted Origin", async () =
   });
   assert.equal(sameOrigin.status, 503); // accounts intentionally disabled in this test
   assert.equal(sameOrigin.headers.get("access-control-allow-origin"), origin);
+
+  const mirror = await fetch(`${baseUrl}/h/acct/me`, {
+    headers: { Origin: "https://front.example" },
+  });
+  assert.equal(mirror.status, 503);
+  assert.equal(mirror.headers.get("access-control-allow-origin"), "https://front.example");
+});
+
+test("PoW gate CORS allows configured mirrors and rejects unrelated origins", async () => {
+  const blocked = await fetch(`${baseUrl}/challenge`, {
+    headers: { Origin: "https://untrusted.example" },
+  });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.get("access-control-allow-origin"), null);
+
+  const allowed = await fetch(`${baseUrl}/challenge`, {
+    headers: { Origin: "https://front.example" },
+  });
+  assert.equal(allowed.status, 404); // PoW deliberately disabled in this test
+  assert.equal(allowed.headers.get("access-control-allow-origin"), "https://front.example");
 });
 
 test("HTTP rate-limit key table remains bounded under many distinct IPs", async () => {
