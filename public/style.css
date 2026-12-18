@@ -750,7 +750,7 @@ kbd {
   top: 0;
   left: 0;
   right: 0;
-  height: 12px;
+  height: 15px;
   z-index: 19;
   background: transparent;
   pointer-events: auto;
@@ -883,7 +883,7 @@ kbd {
   .tb-btn { width: 34px; height: 34px; flex: 0 0 34px; }
   .tb-omni { min-width: 0; gap: 6px; padding: 0 8px; }
   .tb-omni input { min-width: 0; font-size: 12px; }
-  #tb-overlay, #tb-newtab { display: none; }
+  #tb-overlay { display: none; }
 }
 @media (max-width: 380px) {
   #tb-forward, #tb-bookmark { display: none; }
