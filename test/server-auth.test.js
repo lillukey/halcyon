@@ -147,7 +147,7 @@ async function websocketUpgrade(origin) {
     });
     socket.on("data", (chunk) => {
       data += chunk.toString("latin1");
-      if (data.includes("\\r\\n\\r\\n")) {
+      if (data.includes("\r\n\r\n")) {
         clearTimeout(timer);
         socket.destroy();
         resolve(data);
@@ -155,14 +155,14 @@ async function websocketUpgrade(origin) {
     });
     socket.once("connect", () => {
       socket.write(
-        "GET /wisp/ HTTP/1.1\\r\\n" +
-          `Host: 127.0.0.1:${port}\\r\\n` +
-          `Origin: ${origin}\\r\\n` +
-          "Connection: Upgrade\\r\\n" +
-          "Upgrade: websocket\\r\\n" +
-          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\n" +
-          "Sec-WebSocket-Version: 13\\r\\n" +
-          `Cookie: halcyon_auth=${authToken}\\r\\n\\r\\n`
+        "GET /wisp/ HTTP/1.1\r\n" +
+          `Host: 127.0.0.1:${port}\r\n` +
+          `Origin: ${origin}\r\n` +
+          "Connection: Upgrade\r\n" +
+          "Upgrade: websocket\r\n" +
+          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
+          "Sec-WebSocket-Version: 13\r\n" +
+          `Cookie: halcyon_auth=${authToken}\r\n\r\n`
       );
     });
   });
