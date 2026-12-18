@@ -115,6 +115,10 @@ Environment:
 - `HALCYON_PASSWORD` — if set, the whole site *and* the Wisp tunnel require a
   passphrase (cookie-gated). Required before exposing Halcyon to anyone else, so
   it can't be abused as an open proxy.
+- `HALCYON_ALLOWED_ORIGINS` — optional comma-separated list of exact HTTPS origins
+  allowed to use cross-origin account APIs and the Wisp WebSocket. Same-origin
+  requests and hosts in `HALCYON_DOMAINS` / `domains.txt` are allowed automatically.
+  Include the scheme (for example, `https://front.example`), not a path.
 - `HALCYON_FS_PROJECT` and `HALCYON_FS_SA_JSON` (or `HALCYON_FS_SA_FILE`) —
   enable Firestore-backed accounts. Keep the service-account credential private.
   Public profile lookup is disabled by default; set `HALCYON_PUBLIC_PROFILES=true`
@@ -147,9 +151,13 @@ Environment:
   `*.internal`/`*.local`, `*.fly.dev`). UDP relaying is off entirely.
 - `HALCYON_RL_HTTP` / `HALCYON_RL_LOGIN` / `HALCYON_RL_WISP` — per-IP request /
   login-attempt / new-tunnel limits per minute (defaults `600` / `20` / `300`).
-- `HALCYON_MAX_CONN` — max concurrent tunnels per IP (default `128`). Real client
-  IP is read from `CF-Connecting-IP` / `Fly-Client-IP` / `X-Forwarded-For` when
-  fronted. Limits are generous by design — a shared school NAT is the audience.
+- `HALCYON_MAX_CONN` — max concurrent tunnels per IP (default `128`).
+- `HALCYON_MAX_CONN_TOTAL` — global active Wisp connection ceiling (default `2048`).
+- `HALCYON_RL_MAX_KEYS` — maximum distinct client-IP entries retained per in-memory
+  rate limiter (default `50000`). At capacity, expired keys are pruned and new keys
+  are temporarily rejected rather than evicting active users' counters.
+  Real client IP is read from the configured `HALCYON_CLIENT_IP` source. Limits
+  are generous by design — a shared school NAT is the audience.
 
 ```bash
 HALCYON_PASSWORD='something-long' HOST=0.0.0.0 npm start
@@ -198,6 +206,9 @@ redeploy. Links are handed out through your Discord.
   would terminate TLS server-side.
 - **Not an open relay (when gated).** With `HALCYON_PASSWORD` set, both the site
   and the Wisp endpoint reject unauthenticated requests.
+- **Frontend-origin checks.** Wisp WebSocket handshakes and account/gate CORS requests
+  accept only same-origin requests, configured mirror domains, or exact origins in
+  `HALCYON_ALLOWED_ORIGINS`. The Cloudflare relay preserves the browser's Origin.
 - **No SSRF into the host's network.** Wisp is configured to refuse private and
   loopback destinations, so a proxied page can't make the server reach
   `localhost`/`192.168.x`/etc.
