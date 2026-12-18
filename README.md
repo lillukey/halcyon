@@ -92,7 +92,9 @@ Source: [github.com/Novaro1/halcyon](https://github.com/Novaro1/halcyon).
   Override the source with `HALCYON_REMOVEPARAMS_URL`.
 - **Settings** (all stored in `localStorage`):
   - Search engine (Google / DuckDuckGo / Bing / Brave)
-  - Custom Wisp server (point at an external backend, or use this site's own)
+  - Wisp transport — uses the authenticated Cloudflare Wisp ticket when configured;
+    otherwise falls back to `wss://fastwisp.onrender.com/`. A `halcyon:wisp`
+    localStorage override can still select a custom relay.
   - Tab cloak (disguise the tab title + favicon)
   - about:blank cloak (relaunch inside an `about:blank` shell)
   - Panic key — double-tap `Esc` to jump to a safe URL
