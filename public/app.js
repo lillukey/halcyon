@@ -663,12 +663,9 @@
   const tabstrip = $("#tabstrip");
   Halcyon.initTabs($("#frames"));
 
-  let lastActiveUrl = "";
-
   // Render the tab strip and drive the address bar + loader from tab state.
   Halcyon.onTabs((state) => {
     const active = state.tabs.find((t) => t.active) || null;
-    lastActiveUrl = active?.url || "";
     if (active && document.activeElement !== tbInput) tbInput.value = active.url || "";
     loader.classList.toggle("hidden", !(active && active.loading));
 
@@ -765,9 +762,6 @@
   $("#tb-home").addEventListener("click", () => {
     Halcyon.goHome();
     show("home");
-  });
-  $("#tb-newtab").addEventListener("click", () => {
-    if (lastActiveUrl) window.open(lastActiveUrl, "_blank");
   });
   // "Behind the overlay" — dismiss modal overlays + restore scroll on demand.
   $("#tb-overlay")?.addEventListener("click", () => {
